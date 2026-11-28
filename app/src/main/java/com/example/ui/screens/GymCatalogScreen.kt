@@ -53,10 +53,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material3.LinearProgressIndicator
 import com.example.data.model.CognitivePillar
 import com.example.data.model.GAMES_CATALOG
 import com.example.data.model.GameDefinition
 import com.example.data.model.UserProfile
+import com.example.engine.GuidedProgramProgress
+import com.example.engine.GuidedProgramType
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import kotlin.math.roundToInt
@@ -65,6 +70,10 @@ import kotlin.math.roundToInt
 @Composable
 fun GymCatalogScreen(
     profile: UserProfile,
+    programProgress: GuidedProgramProgress,
+    onSelectProgram: (GuidedProgramType) -> Unit,
+    onLaunchProgramDay: (GuidedProgramProgress) -> Unit,
+    onOpenWeeklyTournament: () -> Unit,
     onLaunchGame: (gameId: String, level: Int, zenMode: Boolean) -> Unit,
     onShareDuelChallenge: (gameId: String, level: Int) -> Unit
 ) {
@@ -109,10 +118,125 @@ fun GymCatalogScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "18 giochi procedurali • 100 livelli ciascuno (1.800 configurazioni)",
+                    text = "${GAMES_CATALOG.size} giochi procedurali • 100 livelli ciascuno (${GAMES_CATALOG.size * 100} configurazioni)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // Idea #8: 14-day Thematic Guided Programs Card (Studenti, Lavoratori, Over-65)
+        item {
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("guided_program_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Percorso 14 Giorni", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            text = "Giorno ${programProgress.currentDayNumber}/14",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GuidedProgramType.entries) { prog ->
+                            FilterChip(
+                                selected = programProgress.program == prog,
+                                onClick = { onSelectProgram(prog) },
+                                label = { Text(prog.titleIt, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${programProgress.program.audienceIt} — ${programProgress.program.subtitleIt}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    LinearProgressIndicator(
+                        progress = { programProgress.completedDays / 14f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                    )
+
+                    Button(
+                        onClick = { onLaunchProgramDay(programProgress) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("launch_guided_program_button")
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (programProgress.isFinished) {
+                                "Percorso completato! Ripeti oggi"
+                            } else {
+                                "Giorno ${programProgress.currentDayNumber}: ${programProgress.program.gameTitleForDay(programProgress.currentDayNumber)}"
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Idea #4: Weekly Fair-Seed Tournament Banner
+        item {
+            Card(
+                onClick = onOpenWeeklyTournament,
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("catalog_weekly_tournament_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = pillars.logic, modifier = Modifier.size(28.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Torneo Settimanale Fair-Seed & Gruppi",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Stesso identico schema per tutti • Sfida amici e famiglia senza pay-to-win",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Apri Torneo Fair-Seed", tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
             }
         }
 
@@ -143,7 +267,7 @@ fun GymCatalogScreen(
                     FilterChip(
                         selected = selectedPillar == null,
                         onClick = { selectedPillar = null },
-                        label = { Text("Tutti (18)") }
+                        label = { Text("Tutti (${GAMES_CATALOG.size})") }
                     )
                 }
                 items(CognitivePillar.entries) { pillar ->

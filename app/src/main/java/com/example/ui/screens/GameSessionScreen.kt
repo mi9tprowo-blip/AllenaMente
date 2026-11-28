@@ -50,17 +50,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.model.AppTheme
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.SessionResult
 import com.example.data.model.UserProfile
 import com.example.data.model.gameById
 import com.example.engine.DuelLinkCodec
+import com.example.engine.FocusSoundscape
+import com.example.engine.FocusSoundscapeEngine
 import com.example.engine.SoundSynthEngine
 import com.example.ui.components.CelebrationParticlesCanvas
 import com.example.ui.theme.LocalPillarColors
+import com.example.ui.theme.LocalStyleTokens
 import com.example.viewmodel.ActiveGameLaunch
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GameSessionScreen(
     launch: ActiveGameLaunch,
@@ -76,12 +85,25 @@ fun GameSessionScreen(
     val context = LocalContext.current
     val game = remember(launch.gameId) { gameById(launch.gameId) }
     val pillars = LocalPillarColors.current
-    val nightCalm = profile.themeEnum() == AppTheme.OBSIDIAN_DARK
+    val style = LocalStyleTokens.current
+    val nightCalm = style.nightCalmAudio
+    val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
 
     var phase by remember(launch) { mutableStateOf("tutorial") } // tutorial -> countdown -> playing -> result
     var countdown by remember(launch) { mutableIntStateOf(3) }
     var playStartMs by remember(launch) { mutableLongStateOf(System.currentTimeMillis()) }
     var celebrationTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(phase, selectedSoundscape, profile.soundEnabled, nightCalm) {
+        if (phase == "playing" && profile.soundEnabled && selectedSoundscape != FocusSoundscape.OFF) {
+            FocusSoundscapeEngine.start(selectedSoundscape, true, nightCalm)
+        } else {
+            FocusSoundscapeEngine.stop()
+        }
+        onDispose {
+            FocusSoundscapeEngine.stop()
+        }
+    }
 
     LaunchedEffect(phase) {
         if (phase == "countdown") {
@@ -136,7 +158,9 @@ fun GameSessionScreen(
                     Text(
                         text = buildString {
                             append("Lv.${launch.level}")
-                            if (launch.dailyCircuitStage != null) append(" • Circuito ${launch.dailyCircuitStage + 1}/4")
+                            if (launch.dailyCircuitStage != null) append(" • Circuito ${launch.dailyCircuitStage + 1}/${launch.dailyCircuitTotalStages}")
+                            if (launch.tournamentSpec != null) append(" • Torneo ${launch.tournamentSpec.weekKey}")
+                            if (launch.isMicroSpark) append(" • Micro-Scintilla 60s")
                             if (launch.duelChallenge != null) append(" • Duello 1v1")
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -198,6 +222,41 @@ fun GameSessionScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     textAlign = TextAlign.Center
                                 )
+                            }
+                            if (profile.soundEnabled) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.GraphicEq,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Paesaggio Sonoro Focus",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        FocusSoundscape.entries.forEach { scape ->
+                                            FilterChip(
+                                                selected = selectedSoundscape == scape,
+                                                onClick = { FocusSoundscapeEngine.selectSoundscape(context, scape) },
+                                                label = { Text(scape.labelIt, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Button(
                                 onClick = {
@@ -333,13 +392,13 @@ fun GameSessionScreen(
                                     }
                                 }
 
-                                if (launch.dailyCircuitStage != null && launch.dailyCircuitStage < 3) {
+                                if (launch.dailyCircuitStage != null && launch.dailyCircuitStage + 1 < launch.dailyCircuitTotalStages) {
                                     Button(
                                         onClick = onAdvanceCircuit,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth().height(52.dp)
                                     ) {
-                                        Text("Prossimo Pilastro (${launch.dailyCircuitStage + 2}/4)")
+                                        Text("Prossimo Pilastro (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})")
                                     }
                                 } else {
                                     Button(

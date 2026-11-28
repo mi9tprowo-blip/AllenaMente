@@ -38,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,9 +62,9 @@ import com.example.data.firebase.AllenaMenteRepository
 import com.example.data.firebase.AnalyticsTracker
 import com.example.data.firebase.FirebaseAnalyticsTracker
 import com.example.data.firebase.GameLaunchSource
-import com.example.data.firebase.attemptAutoSignIn
+import com.example.data.firebase.GoogleSignInHelper
+import com.example.data.firebase.GoogleSignInResult
 import com.example.data.firebase.configureAppCheck
-import com.example.data.firebase.signOutFromGoogle
 import com.example.data.model.AppTheme
 import com.example.data.model.DuelChallenge
 import com.example.data.model.UiState
@@ -80,8 +78,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import com.example.engine.CognitiveBalanceEngine
 import com.example.engine.DuelLinkCodec
+import com.example.engine.FocusSoundscapeEngine
+import com.example.engine.GuidedProgramStore
 import com.example.engine.Mulberry32
+import com.example.engine.TournamentEntry
+import com.example.engine.WeeklyTournamentEngine
 import com.example.ui.components.AllenaMenteTutorialDialog
+import com.example.ui.components.RecoveryBreathingDialog
+import com.example.ui.components.WeeklyTournamentSheet
 import com.example.ui.screens.AnalyticsConsentDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GameSessionScreen
@@ -93,18 +97,19 @@ import com.example.ui.screens.PrivacyPolicyScreen
 import com.example.ui.screens.ResultsDashboardScreen
 import com.example.ui.screens.SettingsBottomSheet
 import com.example.ui.theme.AllenaMenteTheme
+import com.example.ui.theme.GlobalThemeManager
+import com.example.ui.theme.LocalStyleTokens
 import com.example.viewmodel.AllenaMenteViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
+import com.example.widget.AllenaMenteMicroSparkWidget
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 private const val PROVISIONAL_SESSION_KEY = "provisional_local_session"
 
 class MainActivity : ComponentActivity() {
 
     private var deepLinkDuelState by mutableStateOf<DuelChallenge?>(null)
+    private var pendingMicroSparkGameId by mutableStateOf<String?>(null)
     private lateinit var analyticsTracker: AnalyticsTracker
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,29 +118,39 @@ class MainActivity : ComponentActivity() {
         // STEP 1 (MANDATORY): Configure Firebase App Check with launch intent BEFORE UI / ViewModels
         configureAppCheck(this, intent)
         analyticsTracker = FirebaseAnalyticsTracker(applicationContext)
+        FocusSoundscapeEngine.loadPreference(applicationContext)
 
-        deepLinkDuelState = DuelLinkCodec.parseUri(intent?.data)
-        deepLinkDuelState?.let { duel ->
-            analyticsTracker.logDuelReceived(duel.gameId, duel.level)
-        }
+        handleLaunchIntent(intent)
         enableEdgeToEdge()
 
         setContent {
             AppRoot(
                 analytics = analyticsTracker,
                 incomingDuel = deepLinkDuelState,
-                onConsumeIncomingDuel = { deepLinkDuelState = null }
+                onConsumeIncomingDuel = { deepLinkDuelState = null },
+                incomingMicroSparkGameId = pendingMicroSparkGameId,
+                onConsumeMicroSpark = { pendingMicroSparkGameId = null }
             )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
         DuelLinkCodec.parseUri(intent.data)?.let { duel ->
             deepLinkDuelState = duel
             if (::analyticsTracker.isInitialized) {
                 analyticsTracker.logDuelReceived(duel.gameId, duel.level)
             }
+        }
+        if (intent.getBooleanExtra(AllenaMenteMicroSparkWidget.EXTRA_LAUNCH_MICRO_SPARK, false)) {
+            val sparkGame = intent.getStringExtra(AllenaMenteMicroSparkWidget.EXTRA_MICRO_SPARK_GAME_ID)
+                ?: AllenaMenteMicroSparkWidget.dailySparkForToday().first
+            pendingMicroSparkGameId = sparkGame
         }
     }
 }
@@ -144,51 +159,42 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(
     analytics: AnalyticsTracker,
     incomingDuel: DuelChallenge?,
-    onConsumeIncomingDuel: () -> Unit
+    onConsumeIncomingDuel: () -> Unit,
+    incomingMicroSparkGameId: String?,
+    onConsumeMicroSpark: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val firebaseReady = remember(context) {
-        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
-    }
+    val themeManager = remember(context) { GlobalThemeManager.getInstance(context) }
+    val globalThemeState by themeManager.state.collectAsStateWithLifecycle()
+    val googleSignInHelper = remember(context) { GoogleSignInHelper(context) }
+    val firebaseReady = remember(googleSignInHelper) { googleSignInHelper.isFirebaseReady }
 
-    var currentUser by remember {
-        mutableStateOf(if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
-    }
+    var currentUser by remember { mutableStateOf(googleSignInHelper.currentUser) }
     var isProvisionalMode by remember { mutableStateOf(false) }
-    var checkedAutoSignIn by remember { mutableStateOf(!firebaseReady || currentUser != null) }
+    var checkedAutoSignIn by remember {
+        mutableStateOf(!googleSignInHelper.isConfigured || currentUser != null)
+    }
 
-    DisposableEffect(firebaseReady) {
-        if (!firebaseReady) {
-            onDispose { }
-        } else {
-            val listener = FirebaseAuth.AuthStateListener { auth ->
-                currentUser = auth.currentUser
-                if (auth.currentUser != null) {
-                    isProvisionalMode = false
-                }
+    LaunchedEffect(googleSignInHelper) {
+        googleSignInHelper.authStateFlow().collect { firebaseUser ->
+            currentUser = firebaseUser
+            if (firebaseUser != null) {
+                isProvisionalMode = false
             }
-            Firebase.auth.addAuthStateListener(listener)
-            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
     }
 
-    LaunchedEffect(firebaseReady) {
-        if (firebaseReady && currentUser == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
+    LaunchedEffect(googleSignInHelper) {
+        if (googleSignInHelper.isConfigured && currentUser == null) {
+            when (val result = googleSignInHelper.signInSilently(context)) {
+                is GoogleSignInResult.Success -> {
+                    currentUser = result.user
                     isProvisionalMode = false
-                    checkedAutoSignIn = true
-                },
-                onUnauthenticated = {
-                    checkedAutoSignIn = true
-                },
-                scope = scope
-            )
+                }
+                else -> Unit
+            }
+            checkedAutoSignIn = true
         }
     }
 
@@ -202,7 +208,12 @@ private fun AppRoot(
                 checkedAutoSignIn -> analytics.logScreenView("auth_screen", "AuthScreen")
             }
         }
-        AllenaMenteTheme(appTheme = AppTheme.ZEN_PEBBLE) {
+        AllenaMenteTheme(
+            appTheme = globalThemeState.appTheme,
+            themeMode = globalThemeState.themeMode,
+            preset = globalThemeState.preset,
+            themeManager = themeManager
+        ) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 when {
                     showAuthPrivacyPolicy -> {
@@ -215,10 +226,11 @@ private fun AppRoot(
                     }
                     else -> {
                         AuthScreen(
-                            onAuthSuccess = {
+                            googleSignInHelper = googleSignInHelper,
+                            onAuthSuccess = { signedInUser ->
                                 analytics.logLogin("google")
                                 isProvisionalMode = false
-                                currentUser = if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+                                currentUser = signedInUser
                             },
                             onProvisionalAccess = {
                                 analytics.logLogin("provisional_pin")
@@ -270,16 +282,20 @@ private fun AppRoot(
 
             AuthenticatedAllenaMenteShell(
                 viewModel = viewModel,
+                themeManager = themeManager,
                 analytics = analytics,
                 userEmail = user?.email ?: "Modalità provvisoria (locale)",
                 isProvisionalMode = provisionalActive,
+                incomingMicroSparkGameId = incomingMicroSparkGameId,
+                onConsumeMicroSpark = onConsumeMicroSpark,
                 onSignOut = {
                     if (provisionalActive) {
                         analytics.logSignOut("provisional")
                         isProvisionalMode = false
                     } else {
                         analytics.logSignOut("google")
-                        signOutFromGoogle(credentialManager, scope) {
+                        scope.launch {
+                            googleSignInHelper.signOut()
                             currentUser = null
                             isProvisionalMode = false
                         }
@@ -293,12 +309,17 @@ private fun AppRoot(
 @Composable
 private fun AuthenticatedAllenaMenteShell(
     viewModel: AllenaMenteViewModel,
+    themeManager: GlobalThemeManager,
     analytics: AnalyticsTracker,
     userEmail: String?,
     isProvisionalMode: Boolean,
+    incomingMicroSparkGameId: String?,
+    onConsumeMicroSpark: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val globalThemeState by themeManager.state.collectAsStateWithLifecycle()
+    val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
     val profileUi by viewModel.profileState.collectAsStateWithLifecycle()
     val sessionsUi by viewModel.sessionsState.collectAsStateWithLifecycle()
     val dailyStatsUi by viewModel.dailyStatsState.collectAsStateWithLifecycle()
@@ -310,6 +331,7 @@ private fun AuthenticatedAllenaMenteShell(
     val showCalibration by viewModel.showCalibrationModal.collectAsStateWithLifecycle()
     val analyticsEnabled by viewModel.analyticsEnabled.collectAsStateWithLifecycle()
     val needsAnalyticsConsent by viewModel.needsAnalyticsConsent.collectAsStateWithLifecycle()
+    val energyCheckIn by viewModel.energyCheckIn.collectAsStateWithLifecycle()
 
     val profile = (profileUi as? UiState.Success)?.data ?: UserProfile(userId = viewModel.currentUserId)
     val sessions = (sessionsUi as? UiState.Success)?.data.orEmpty()
@@ -321,11 +343,33 @@ private fun AuthenticatedAllenaMenteShell(
         CognitiveBalanceEngine.evaluate(profile, sessions, todayStat, viewModel.todayDateKey)
     }
 
+    var programProgress by remember(context) { mutableStateOf(GuidedProgramStore.load(context)) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Esercizi, 2=Risultati
     var showSettings by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showPrivacyPolicy by remember { mutableStateOf(false) }
+    var showRecoveryDialog by remember { mutableStateOf(false) }
+    var showWeeklyTournamentSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(profileUi) {
+        if (profileUi is UiState.Success) {
+            themeManager.syncProfileTheme(profile.themeEnum())
+            AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
+                context = context,
+                ringsDone = todayStat?.completedRingsCount ?: 0,
+                streak = profile.currentStreak,
+                speedIndex = profile.speedIndex
+            )
+        }
+    }
+
+    LaunchedEffect(incomingMicroSparkGameId, profileUi) {
+        if (incomingMicroSparkGameId != null && profileUi is UiState.Success) {
+            viewModel.launchMicroSpark(incomingMicroSparkGameId, profile)
+            onConsumeMicroSpark()
+        }
+    }
 
     LaunchedEffect(
         profile.selectedTheme,
@@ -377,7 +421,14 @@ private fun AuthenticatedAllenaMenteShell(
         }
     }
 
-    AllenaMenteTheme(appTheme = profile.themeEnum()) {
+    AllenaMenteTheme(
+        appTheme = globalThemeState.appTheme,
+        themeMode = globalThemeState.themeMode,
+        preset = globalThemeState.preset,
+        themeManager = themeManager
+    ) {
+        val currentStyle = LocalStyleTokens.current
+
         if (showPrivacyPolicy) {
             PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false })
             return@AllenaMenteTheme
@@ -389,7 +440,34 @@ private fun AuthenticatedAllenaMenteShell(
                 launch = currentGame,
                 profile = profile,
                 sessionResult = lastResult,
-                onCompleteGame = { result -> viewModel.finishActiveGame(result) },
+                onCompleteGame = { result ->
+                    viewModel.finishActiveGame(result)
+                    programProgress = GuidedProgramStore.markTodayCompletedIfMatching(
+                        context = context,
+                        playedGameId = result.gameId,
+                        todayDateKey = viewModel.todayDateKey
+                    )
+                    currentGame.tournamentSpec?.let { spec ->
+                        WeeklyTournamentEngine.upsertEntry(
+                            context = context,
+                            spec = spec,
+                            entry = TournamentEntry(
+                                id = "me_${profile.userId}",
+                                playerName = profile.displayName,
+                                score = result.score,
+                                accuracy = result.accuracyPercent,
+                                reactionMs = result.avgReactionMs,
+                                isCurrentUser = true
+                            )
+                        )
+                    }
+                    AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
+                        context = context,
+                        ringsDone = ((todayStat?.completedRingsCount ?: 0) + 1).coerceAtMost(4),
+                        streak = maxOf(1, profile.currentStreak),
+                        speedIndex = profile.speedIndex
+                    )
+                },
                 onAdvanceCircuit = { viewModel.advanceDailyCircuitIfApplicable() },
                 onReplayWithSeed = { newSeed ->
                     viewModel.launchGame(
@@ -399,6 +477,9 @@ private fun AuthenticatedAllenaMenteShell(
                         customSeed = newSeed,
                         duelChallenge = currentGame.duelChallenge,
                         dailyCircuitStage = currentGame.dailyCircuitStage,
+                        dailyCircuitTotalStages = currentGame.dailyCircuitTotalStages,
+                        tournamentSpec = currentGame.tournamentSpec,
+                        isMicroSpark = currentGame.isMicroSpark,
                         source = GameLaunchSource.REPLAY
                     )
                 },
@@ -522,6 +603,8 @@ private fun AuthenticatedAllenaMenteShell(
                                     todayDateKey = viewModel.todayDateKey,
                                     pendingDuel = pendingDuel,
                                     balanceInsight = balanceInsight,
+                                    energyCheckIn = energyCheckIn,
+                                    onSelectEnergyCheckIn = { viewModel.selectEnergyCheckIn(it) },
                                     onStartDailyCircuit = { viewModel.launchDailyCircuit(profile, todayStat) },
                                     onLaunchGame = { gameId ->
                                         viewModel.launchGame(
@@ -548,6 +631,13 @@ private fun AuthenticatedAllenaMenteShell(
                                         viewModel.setIncomingDuel(null)
                                     },
                                     onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },
+                                    onToggleLightDark = { themeManager.toggleLightDark(currentStyle.isDark) },
+                                    onOpenRecoveryBreak = { showRecoveryDialog = true },
+                                    onOpenWeeklyTournament = { showWeeklyTournamentSheet = true },
+                                    onLaunchMicroSpark = {
+                                        val sparkGame = AllenaMenteMicroSparkWidget.dailySparkForToday().first
+                                        viewModel.launchMicroSpark(sparkGame, profile)
+                                    },
                                     onOpenCalibration = { viewModel.openCalibration() },
                                     onOpenTutorial = {
                                         analytics.logTutorialBegin()
@@ -558,6 +648,24 @@ private fun AuthenticatedAllenaMenteShell(
 
                                 1 -> GymCatalogScreen(
                                     profile = profile,
+                                    programProgress = programProgress,
+                                    onSelectProgram = { chosen ->
+                                        programProgress = GuidedProgramStore.selectProgram(context, chosen)
+                                        themeManager.setPreset(chosen.recommendedPreset)
+                                        if (chosen.preferZen && !profile.zenFlowMode) {
+                                            viewModel.updatePreferences(zenFlowMode = true)
+                                        }
+                                    },
+                                    onLaunchProgramDay = { progress ->
+                                        val gId = progress.todayGameId
+                                        viewModel.launchGame(
+                                            gameId = gId,
+                                            level = profile.unlockedLevelFor(gId),
+                                            zenMode = profile.zenFlowMode || progress.program.preferZen,
+                                            source = GameLaunchSource.GYM_CATALOG
+                                        )
+                                    },
+                                    onOpenWeeklyTournament = { showWeeklyTournamentSheet = true },
                                     onLaunchGame = { gameId, level, zen ->
                                         viewModel.launchGame(
                                             gameId = gameId,
@@ -650,12 +758,62 @@ private fun AuthenticatedAllenaMenteShell(
             )
         }
 
+        if (showRecoveryDialog) {
+            RecoveryBreathingDialog(
+                reasonIt = balanceInsight.recoveryReason,
+                soundEnabled = profile.soundEnabled,
+                nightCalm = currentStyle.nightCalmAudio,
+                onLaunchCalmZenGame = {
+                    showRecoveryDialog = false
+                    viewModel.launchGame(
+                        gameId = "social-empathy-lab",
+                        level = profile.unlockedLevelFor("social-empathy-lab"),
+                        zenMode = true,
+                        source = GameLaunchSource.HOME_RECOMMENDATION
+                    )
+                },
+                onDismiss = { showRecoveryDialog = false }
+            )
+        }
+
+        if (showWeeklyTournamentSheet) {
+            WeeklyTournamentSheet(
+                profile = profile,
+                onLaunchTournamentGame = { spec ->
+                    showWeeklyTournamentSheet = false
+                    viewModel.launchTournamentGame(spec)
+                },
+                onDismiss = { showWeeklyTournamentSheet = false }
+            )
+        }
+
         if (showSettings) {
             SettingsBottomSheet(
                 profile = profile,
                 userEmail = userEmail,
+                themeMode = globalThemeState.themeMode,
+                onSelectThemeMode = { mode ->
+                    themeManager.setThemeMode(mode)
+                    analytics.logPreferenceChanged("theme_mode", mode.name)
+                },
+                generationalPreset = globalThemeState.preset,
+                onSelectGenerationalPreset = { preset ->
+                    themeManager.setPreset(preset)
+                    analytics.logPreferenceChanged("generational_preset", preset.name)
+                    if (preset.preferZenDefault && !profile.zenFlowMode) {
+                        viewModel.updatePreferences(zenFlowMode = true)
+                    }
+                },
+                selectedSoundscape = selectedSoundscape,
+                onSelectSoundscape = { scape ->
+                    FocusSoundscapeEngine.selectSoundscape(context, scape)
+                    analytics.logPreferenceChanged("focus_soundscape", scape.name)
+                },
                 onDismiss = { showSettings = false },
-                onSelectTheme = { theme -> viewModel.updatePreferences(theme = theme) },
+                onSelectTheme = { theme ->
+                    themeManager.setAppTheme(theme)
+                    viewModel.updatePreferences(theme = theme)
+                },
                 onSelectMascot = { mascot -> viewModel.updatePreferences(mascot = mascot) },
                 onToggleSound = { enabled -> viewModel.updatePreferences(soundEnabled = enabled) },
                 onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },

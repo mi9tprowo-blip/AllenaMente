@@ -69,6 +69,149 @@ object EditorialCardExporter {
         }
     }
 
+    fun shareWeeklyStoryImage(
+        context: Context,
+        profile: UserProfile,
+        story: WeeklyStorySummary
+    ) {
+        val bitmap = renderWeeklyStoryBitmap(profile, story)
+        try {
+            val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val imageFile = File(exportDir, "allena_mente_storia_settimana.png")
+            FileOutputStream(imageFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                imageFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, contentUri)
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "La mia Storia Settimanale AllenaMente • ${story.headlineIt}"
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Condividi Storia della Settimana"))
+        } catch (_: Exception) {
+            val textIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "STORIA SETTIMANALE • AllenaMente\n${story.headlineIt}\n${story.narrativeIt}"
+                )
+            }
+            context.startActivity(Intent.createChooser(textIntent, "Condividi Storia della Settimana"))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun renderWeeklyStoryBitmap(profile: UserProfile, story: WeeklyStorySummary): Bitmap {
+        val width = 1080
+        val height = 1350
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(
+                    Color.parseColor("#0E1513"),
+                    Color.parseColor("#132420"),
+                    Color.parseColor("#0F172A")
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+            color = Color.argb(110, 94, 234, 212)
+        }
+        canvas.drawRoundRect(RectF(42f, 42f, width - 42f, height - 42f), 44f, 44f, framePaint)
+
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#5EEAD4")
+            textSize = 28f
+            letterSpacing = 0.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("ALLENAMENTE  •  STORIA DELLA SETTIMANA", 92f, 138f, labelPaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 54f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        drawWrappedText(canvas, story.headlineIt, 92f, 230f, width - 184f, 66f, titlePaint)
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CBD5E1")
+            textSize = 30f
+        }
+        canvas.drawText("${profile.displayName.take(24)}  •  Serie ${profile.currentStreak} gg", 92f, 360f, subPaint)
+
+        drawMetricBox(canvas, RectF(92f, 410f, 520f, 560f), "FASCIA DI PICCO", story.peakTimeWindowIt.take(14), Color.parseColor("#5EEAD4"))
+        drawMetricBox(canvas, RectF(560f, 410f, 988f, 560f), "PRECISIONE MEDIA", "${story.avgAccuracyThisWeek}%", Color.parseColor("#FBBF24"))
+        drawMetricBox(canvas, RectF(92f, 590f, 520f, 740f), "GIOCO TOP", story.standoutGameTitleIt.take(15), Color.parseColor("#818CF8"))
+        drawMetricBox(canvas, RectF(560f, 590f, 988f, 740f), "FOCUS PROSSIMA SETT.", story.blindSpotPillarIt, Color.parseColor("#FB7185"))
+
+        val narrativeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(38, 255, 255, 255) }
+        canvas.drawRoundRect(RectF(92f, 790f, width - 92f, 1170f), 32f, 32f, narrativeBg)
+
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F1F5F9")
+            textSize = 32f
+        }
+        drawWrappedText(canvas, story.narrativeIt, 130f, 865f, width - 260f, 48f, bodyPaint)
+
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#94A3B8")
+            textSize = 23f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(
+            "Diario Cognitivo Ludico • Benessere mentale quotidiano senza valenza clinica",
+            width / 2f,
+            height - 84f,
+            footerPaint
+        )
+        return bitmap
+    }
+
+    private fun drawWrappedText(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        startY: Float,
+        maxWidth: Float,
+        lineHeight: Float,
+        paint: Paint
+    ) {
+        var y = startY
+        var line = ""
+        for (word in text.split(" ")) {
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (paint.measureText(candidate) <= maxWidth) {
+                line = candidate
+            } else {
+                canvas.drawText(line, x, y, paint)
+                y += lineHeight
+                line = word
+            }
+        }
+        if (line.isNotEmpty()) {
+            canvas.drawText(line, x, y, paint)
+        }
+    }
+
     fun renderNeuralPassBitmap(profile: UserProfile, balanceIndex: Int): Bitmap {
         val width = 1080
         val height = 1350

@@ -52,6 +52,49 @@ jobs:
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > app/google-services.json
             echo "Restored app/google-services.json from GitHub Secret."
+          elif [ ! -f app/google-services.json ]; then
+            echo "No app/google-services.json or GOOGLE_SERVICES_JSON_BASE64 found; generating ephemeral CI placeholder so default_web_client_id compiles."
+            cat <<'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "allenamente-ci-placeholder",
+              "storage_bucket": "allenamente-ci-placeholder.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.allenamente.nqvtxr"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "PLACEHOLDER_CI_WEB_CLIENT_ID",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "PLACEHOLDER_CI_API_KEY"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": [
+                      {
+                        "client_id": "PLACEHOLDER_CI_WEB_CLIENT_ID",
+                        "client_type": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
           fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env

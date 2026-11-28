@@ -57,7 +57,9 @@ import com.example.data.model.TrainingSession
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.gameById
+import androidx.compose.material.icons.rounded.AutoStories
 import com.example.engine.EditorialCardExporter
+import com.example.engine.WeeklyStoryEngine
 import com.example.ui.components.CognitiveRadarChart
 import com.example.ui.components.PerformanceTimelineChart
 import com.example.ui.theme.LocalPillarColors
@@ -82,6 +84,9 @@ fun ResultsDashboardScreen(
 
     val avgAccuracy = remember(sessions) {
         if (sessions.isEmpty()) 0 else sessions.map { it.accuracyPercent }.average().toInt()
+    }
+    val weeklyStory = remember(profile, sessions, dailyStats, balanceIndex) {
+        WeeklyStoryEngine.generate(profile, sessions, dailyStats, balanceIndex)
     }
 
     LazyColumn(
@@ -325,6 +330,90 @@ fun ResultsDashboardScreen(
                                 Text("Prova ora: ${recGame.titleIt}")
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Idea #7: Storia della Settimana (20-second readable narrative summary + PNG Share Card)
+        item {
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("weekly_story_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                        Column {
+                            Text(
+                                text = "Storia della Settimana",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = weeklyStory.headlineIt,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = weeklyStory.narrativeIt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricSummaryTile(
+                            label = "Fascia Top",
+                            value = weeklyStory.peakTimeWindowIt.substringBefore(" "),
+                            accent = pillars.memory,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricSummaryTile(
+                            label = "Prossimo Focus",
+                            value = weeklyStory.blindSpotPillarIt,
+                            accent = pillars.empathy,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onShareNeuralPass()
+                            EditorialCardExporter.shareWeeklyStoryImage(
+                                context = context,
+                                profile = profile,
+                                story = weeklyStory
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("share_weekly_story_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Condividi Storia Settimanale (PNG)")
                     }
                 }
             }

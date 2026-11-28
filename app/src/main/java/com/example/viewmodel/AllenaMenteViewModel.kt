@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.engine.EnergyCheckIn
+import com.example.engine.WeeklyTournamentSpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +48,10 @@ data class ActiveGameLaunch(
     val seed: Int,
     val zenMode: Boolean,
     val duelChallenge: DuelChallenge? = null,
-    val dailyCircuitStage: Int? = null // 0..3 when playing the 4-stage Daily Neural Circuit
+    val dailyCircuitStage: Int? = null, // 0..(dailyCircuitTotalStages-1)
+    val dailyCircuitTotalStages: Int = 4,
+    val tournamentSpec: WeeklyTournamentSpec? = null,
+    val isMicroSpark: Boolean = false
 )
 
 class AllenaMenteViewModel(
@@ -167,13 +172,16 @@ class AllenaMenteViewModel(
     private val _showCalibrationModal = MutableStateFlow(false)
     val showCalibrationModal: StateFlow<Boolean> = _showCalibrationModal.asStateFlow()
 
-    // Daily 4-pillar circuit games
-    val dailyCircuitGameIds: List<String> = listOf(
-        "neural-circuit",      // Logic
-        "light-matrix",        // Memory
-        "impulse-inhibition",  // Reflex
-        "perspective-compass"  // Empathy
-    )
+    private val _energyCheckIn = MutableStateFlow(EnergyCheckIn.suggestedForHour())
+    val energyCheckIn: StateFlow<EnergyCheckIn> = _energyCheckIn.asStateFlow()
+
+    fun selectEnergyCheckIn(checkIn: EnergyCheckIn) {
+        _energyCheckIn.value = checkIn
+        analytics.logPreferenceChanged("energy_checkin", checkIn.name)
+    }
+
+    // Daily circuit games adapted by active EnergyCheckIn
+    fun currentCircuitGameIds(): List<String> = _energyCheckIn.value.circuitGameIds()
 
     init {
         if (!useLocalOnly) {
@@ -326,10 +334,13 @@ class AllenaMenteViewModel(
         customSeed: Int? = null,
         duelChallenge: DuelChallenge? = null,
         dailyCircuitStage: Int? = null,
+        dailyCircuitTotalStages: Int = 4,
+        tournamentSpec: WeeklyTournamentSpec? = null,
+        isMicroSpark: Boolean = false,
         source: GameLaunchSource = GameLaunchSource.GYM_CATALOG
     ) {
         val game = GAMES_CATALOG.firstOrNull { it.id == gameId } ?: GAMES_CATALOG.first()
-        val effectiveZen = zenMode && game.supportsZenMode && duelChallenge == null
+        val effectiveZen = zenMode && game.supportsZenMode && duelChallenge == null && tournamentSpec == null
         val safeLevel = level.coerceIn(1, 100)
         val seed = customSeed ?: com.example.engine.Mulberry32.seedFor(gameId, safeLevel)
         _lastResult.value = null
@@ -339,7 +350,10 @@ class AllenaMenteViewModel(
             seed = seed,
             zenMode = effectiveZen,
             duelChallenge = duelChallenge,
-            dailyCircuitStage = dailyCircuitStage
+            dailyCircuitStage = dailyCircuitStage,
+            dailyCircuitTotalStages = dailyCircuitTotalStages,
+            tournamentSpec = tournamentSpec,
+            isMicroSpark = isMicroSpark
         )
         analytics.logGameStart(
             gameId = gameId,
@@ -347,27 +361,57 @@ class AllenaMenteViewModel(
             level = safeLevel,
             zenMode = effectiveZen,
             source = source,
-            isDuel = duelChallenge != null
+            isDuel = duelChallenge != null || tournamentSpec != null
         )
     }
 
     fun launchDailyCircuit(profile: UserProfile, todayStat: DailyStat?) {
-        val nextStage = when {
-            todayStat?.logicCompleted != true -> 0
-            todayStat.memoryCompleted != true -> 1
-            todayStat.reflexCompleted != true -> 2
-            todayStat.empathyCompleted != true -> 3
-            else -> 0
-        }
-        val gameId = dailyCircuitGameIds[nextStage]
+        val checkIn = _energyCheckIn.value
+        val circuitGames = checkIn.circuitGameIds()
+        val totalStages = circuitGames.size
+        val nextStage = circuitGames.indexOfFirst { gId ->
+            val pillar = GAMES_CATALOG.firstOrNull { it.id == gId }?.pillar
+            when (pillar) {
+                CognitivePillar.LOGIC -> todayStat?.logicCompleted != true
+                CognitivePillar.MEMORY -> todayStat?.memoryCompleted != true
+                CognitivePillar.REFLEX -> todayStat?.reflexCompleted != true
+                CognitivePillar.EMPATHY -> todayStat?.empathyCompleted != true
+                null -> true
+            }
+        }.let { if (it < 0) 0 else it }
+
+        val gameId = circuitGames[nextStage]
         val level = profile.unlockedLevelFor(gameId)
+        val adaptiveZen = profile.zenFlowMode || checkIn.preferZen
         analytics.logDailyCircuitStarted(stage = nextStage, gameId = gameId)
         launchGame(
             gameId = gameId,
             level = level,
-            zenMode = profile.zenFlowMode,
+            zenMode = adaptiveZen,
             dailyCircuitStage = nextStage,
+            dailyCircuitTotalStages = totalStages,
             source = GameLaunchSource.DAILY_CIRCUIT
+        )
+    }
+
+    fun launchTournamentGame(spec: WeeklyTournamentSpec) {
+        launchGame(
+            gameId = spec.game.id,
+            level = spec.level,
+            zenMode = false,
+            customSeed = spec.seed,
+            tournamentSpec = spec,
+            source = GameLaunchSource.DUEL
+        )
+    }
+
+    fun launchMicroSpark(gameId: String, profile: UserProfile) {
+        launchGame(
+            gameId = gameId,
+            level = profile.unlockedLevelFor(gameId),
+            zenMode = profile.zenFlowMode,
+            isMicroSpark = true,
+            source = GameLaunchSource.HOME_RECOMMENDATION
         )
     }
 
@@ -524,15 +568,18 @@ class AllenaMenteViewModel(
     fun advanceDailyCircuitIfApplicable() {
         val active = _activeGame.value
         val currentProfile = (profileState.value as? UiState.Success)?.data
-        if (active?.dailyCircuitStage != null && currentProfile != null && active.dailyCircuitStage < 3) {
+        val circuitGames = currentCircuitGameIds()
+        if (active?.dailyCircuitStage != null && currentProfile != null && active.dailyCircuitStage + 1 < circuitGames.size) {
             val nextStage = active.dailyCircuitStage + 1
-            val nextGameId = dailyCircuitGameIds[nextStage]
+            val nextGameId = circuitGames[nextStage]
+            val adaptiveZen = currentProfile.zenFlowMode || _energyCheckIn.value.preferZen
             analytics.logDailyCircuitStageAdvanced(nextStage = nextStage, gameId = nextGameId)
             launchGame(
                 gameId = nextGameId,
                 level = currentProfile.unlockedLevelFor(nextGameId),
-                zenMode = currentProfile.zenFlowMode,
+                zenMode = adaptiveZen,
                 dailyCircuitStage = nextStage,
+                dailyCircuitTotalStages = circuitGames.size,
                 source = GameLaunchSource.DAILY_CIRCUIT
             )
         } else {

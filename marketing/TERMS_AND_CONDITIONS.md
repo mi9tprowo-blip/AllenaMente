@@ -23,14 +23,13 @@ AllenaMente non utilizza cookie pubblicitari né SDK di profilazione commerciale
 * **Google Cloud Firestore:** salvataggio crittografato e isolato per utente dei progressi di gioco.
 * **Firebase AI Logic & Firebase App Check:** generazione su richiesta dei consigli del Coach AI e protezione anti-abuso.
 * **Google Analytics for Firebase (Opt-In Esplicito):** disattivato di default all'avvio; attivato solo se l'utente clicca esplicitamente *"Accetta"* nel banner di consenso o attiva lo switch in *Impostazioni*. La raccolta dell'Advertising ID è disabilitata a livello di manifest (`google_analytics_adid_collection_enabled = false`) e nessun dato personale (email, nome) viene inviato negli eventi.
-* **Coil (io.coil-kt):** caricamento locale dell'immagine profilo Google.
 
 ## 5. Comunicazioni, Promemoria e Disiscrizione
 AllenaMente non invia newsletter né email promozionali. L'unico promemoria disponibile è la notifica locale opzionale (disattivata di default), disattivabile istantaneamente con un tocco in *Impostazioni & Privacy*.
 
 ## 6. Proprietà Intellettuale, Licenze Font e Immagini
 * **Codice e Grafica Originale:** l'icona di AllenaMente, i motori procedurali e le illustrazioni Canvas sono asset originali realizzati per l'app.
-* **Librerie Open Source e Icone:** l'app utilizza Android Jetpack Compose, Material Design 3, Material Icons/Symbols, Kotlin Coroutines e Coil sotto licenza **Apache License 2.0**, e i font di sistema Android / Google Fonts sotto **SIL Open Font License (OFL) / Apache 2.0**.
+* **Librerie Open Source e Icone:** l'app utilizza Android Jetpack Compose, Material Design 3, Material Icons/Symbols, Kotlin Coroutines e Firebase Android SDK sotto licenza **Apache License 2.0**, e i font di sistema Android / Google Fonts sotto **SIL Open Font License (OFL) / Apache 2.0**.
 
 ## 7. Modifiche e Legge Applicabile
 Eventuali aggiornamenti sostanziali dei presenti Termini saranno comunicati in-app. Per quanto non espressamente previsto si applica la normativa italiana ed europea vigente (GDPR — Reg. UE 2016/679 e Codice del Consumo).

@@ -11,31 +11,6 @@
     <string name="zen_mode_label">Flusso Zen (Senza Timer)</string>
     <string name="coach_ai_title">Coach AI Cognitivo</string>
     <string name="speed_index_label">Indice di Velocità (pt)</string>
-    <string name="placeholder_title">Application Content</string>
-    <string name="placeholder_subtitle">This space is ready for your screens and features.</string>
-    <string name="placeholder_icon_description">Application content placeholder icon</string>
-    <string name="profile_screen_title">User Profile</string>
-    <string name="profile_loading">Fetching your Firebase profile…</string>
-    <string name="profile_signed_out_title">Sign in to view your profile</string>
-    <string name="profile_signed_out_subtitle">Connect your Google account with Firebase Authentication to load your profile details.</string>
-    <string name="profile_sign_in_google">Sign in with Google</string>
-    <string name="profile_signing_in">Signing in…</string>
-    <string name="profile_anonymous_name">Unnamed User</string>
-    <string name="profile_no_email">No email available</string>
-    <string name="profile_verified">Verified</string>
-    <string name="profile_unverified">Unverified</string>
-    <string name="profile_label_uid">User ID</string>
-    <string name="profile_label_providers">Auth Provider</string>
-    <string name="profile_label_phone">Phone Number</string>
-    <string name="profile_label_created">Account Created</string>
-    <string name="profile_label_last_sign_in">Last Sign-In</string>
-    <string name="profile_not_available">Not provided</string>
-    <string name="profile_refresh_button">Refresh Profile</string>
-    <string name="profile_refreshing">Refreshing…</string>
-    <string name="profile_sign_out_button">Sign Out</string>
-    <string name="profile_avatar_description">User profile photo</string>
-    <string name="profile_signed_out_icon_description">Account sign-in icon</string>
-    <string name="profile_refresh_failed">Could not refresh profile from Firebase. Showing cached details.</string>
     <string name="provisional_mode_title">Modalità provvisoria</string>
     <string name="provisional_mode_subtitle">Accesso locale rapido per testare l\'app senza account Google (codice: 0000).</string>
     <string name="provisional_mode_pin_label">Codice di accesso (4 cifre)</string>
@@ -59,7 +34,7 @@
     <string name="privacy_section_data_title">1. Dati minimi raccolti e finalità</string>
     <string name="privacy_section_data_body">AllenaMente applica il principio di minimizzazione (zero dati inutili): raccoglie solo UID/nome/email di Google Sign-In, preferenze e progressi ludici dei 4 pilastri. Le analisi del Coach AI elaborano esclusivamente il riepilogo aggregato su tua richiesta. In modalità provvisoria nessun dato viene salvato sul cloud.</string>
     <string name="privacy_section_sdk_title">2. SDK esterni e telemetria (equivalente Cookie Policy)</string>
-    <string name="privacy_section_sdk_body">Nessun cookie pubblicitario né tracker di terze parti. Gli unici SDK integrati sono: Firebase Authentication + Credential Manager (accesso), Cloud Firestore (sync crittografato), Firebase AI Logic + App Check (Coach AI), Coil (avatar) e Google Analytics for Firebase (spento di default, attivabile solo con consenso esplicito, Advertising ID disabilitato).</string>
+    <string name="privacy_section_sdk_body">Nessun cookie pubblicitario né tracker di terze parti. Gli unici SDK integrati sono: Firebase Authentication + Credential Manager (accesso), Cloud Firestore (sync crittografato), Firebase AI Logic + App Check (Coach AI) e Google Analytics for Firebase (spento di default, attivabile solo con consenso esplicito, Advertising ID disabilitato).</string>
     <string name="privacy_section_permissions_title">3. Permessi minimi e disiscrizione</string>
     <string name="privacy_section_permissions_body">L\'app usa Internet per sync/Coach AI e il permesso notifiche facoltativo solo se attivi il promemoria quotidiano (disattivabile in 1 tocco in Impostazioni). Nessuna newsletter o email promozionale. Nessun accesso a archivio, foto, fotocamera, microfono o posizione.</string>
     <string name="privacy_section_security_title">4. Sicurezza e zero pubblicità</string>
@@ -73,7 +48,7 @@
     <string name="privacy_section_disclaimer_title">3. Disclaimer non-clinico (zero promesse senza prove)</string>
     <string name="privacy_section_disclaimer_body">AllenaMente è un\'app di benessere cognitivo e intrattenimento ludico. Punteggi, Radar a 4 Assi, Indice di Velocità e consigli del Coach AI non hanno valenza medica né diagnostica e non promettono risultati clinici.</string>
     <string name="terms_section_licenses_title">4. Licenze font, immagini e librerie open source</string>
-    <string name="terms_section_licenses_body">L\'emblema AllenaMente e i motori procedurali sono asset originali. Jetpack Compose, Material Design 3, Material Icons/Symbols, Kotlin Coroutines, Firebase Android SDK e Coil sono distribuiti sotto licenza Apache 2.0; i font di sistema/Google Fonts sotto licenza SIL OFL / Apache 2.0.</string>
+    <string name="terms_section_licenses_body">L\'emblema AllenaMente e i motori procedurali sono asset originali. Jetpack Compose, Material Design 3, Material Icons/Symbols, Kotlin Coroutines e Firebase Android SDK sono distribuiti sotto licenza Apache 2.0; i font di sistema/Google Fonts sotto licenza SIL OFL / Apache 2.0.</string>
     <string name="terms_section_company_title">5. Titolare del trattamento e note legali (P.IVA)</string>
     <string name="terms_section_company_body">Progetto indipendente AllenaMente (sviluppatore privato, distribuzione gratuita non commerciale; nessuna P.IVA commerciale attiva al momento — in caso di futura monetizzazione i dati aziendali completi e la P.IVA saranno indicati qui). Contatto legale e privacy: mi9tprowo@gmail.com.</string>
     <string name="privacy_open_error">Impossibile aprire il link sul dispositivo. Copia l\'URL: %1$s</string>
@@ -84,4 +59,6 @@
     <string name="consent_banner_reject">Rifiuta</string>
     <string name="consent_banner_accept">Accetta</string>
     <string name="consent_banner_learn_more">Leggi Privacy &amp; SDK</string>
+    <string name="widget_micro_spark_label">AllenaMente • Micro-Scintilla 60s</string>
+    <string name="widget_micro_spark_desc">Mostra gli anelli cognitivi del giorno e lancia un micro-enigma lampo da 60 secondi.</string>
 </resources>

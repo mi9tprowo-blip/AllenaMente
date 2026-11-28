@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.firebase.AiCoachService
 import com.example.data.firebase.AnalyticsSanitizer
+import com.example.data.firebase.GoogleSignInHelper
 import com.example.data.model.CognitivePillar
 import com.example.data.model.DailyStat
 import com.example.data.model.GAMES_CATALOG
@@ -9,11 +10,20 @@ import com.example.data.model.TrainingSession
 import com.example.data.model.UserProfile
 import com.example.engine.CircuitGenerator
 import com.example.engine.CognitiveBalanceEngine
+import com.example.engine.EnergyCheckIn
+import com.example.engine.GuidedProgramType
 import com.example.engine.Mulberry32
 import com.example.engine.PipeKind
+import com.example.engine.SocialScenarioEngine
+import com.example.engine.WeeklyStoryEngine
+import com.example.engine.WeeklyTournamentEngine
+import com.example.ui.theme.GenerationalPreset
+import com.example.ui.theme.GlobalThemeState
+import com.example.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,5 +153,117 @@ class AllenaMenteEngineTest {
 
         val longParam = AnalyticsSanitizer.sanitizeParamValue("y".repeat(140))
         assertEquals(100, longParam.length)
+    }
+
+    @Test
+    fun `GoogleSignInHelper validates web client IDs and rejects placeholders`() {
+        assertFalse(GoogleSignInHelper.isValidWebClientId(null))
+        assertFalse(GoogleSignInHelper.isValidWebClientId(""))
+        assertFalse(GoogleSignInHelper.isValidWebClientId("short-id"))
+        assertFalse(GoogleSignInHelper.isValidWebClientId("PLACEHOLDER_CI_WEB_CLIENT_ID"))
+        assertTrue(GoogleSignInHelper.isValidWebClientId("123456789012-abcdefghijklmnopqrstuvwxyz"))
+    }
+
+    @Test
+    fun `GlobalThemeState resolves Light, Dark, and System modes accurately`() {
+        val light = GlobalThemeState(themeMode = ThemeMode.LIGHT)
+        val dark = GlobalThemeState(themeMode = ThemeMode.DARK)
+        val system = GlobalThemeState(themeMode = ThemeMode.SYSTEM)
+
+        assertFalse(light.resolveDark(systemInDarkTheme = true))
+        assertFalse(light.resolveDark(systemInDarkTheme = false))
+        assertTrue(dark.resolveDark(systemInDarkTheme = false))
+        assertTrue(dark.resolveDark(systemInDarkTheme = true))
+        assertTrue(system.resolveDark(systemInDarkTheme = true))
+        assertFalse(system.resolveDark(systemInDarkTheme = false))
+        assertTrue(GenerationalPreset.SENIOR.fontScale > 1.1f)
+        assertTrue(GenerationalPreset.SENIOR.preferZenDefault)
+    }
+
+    @Test
+    fun `SocialScenarioEngine produces deterministic valid scenarios and options`() {
+        val a = SocialScenarioEngine.selectRoundScenarios(level = 3, seed = 4242, count = 4)
+        val b = SocialScenarioEngine.selectRoundScenarios(level = 3, seed = 4242, count = 4)
+        assertEquals(4, a.size)
+        assertEquals(a.map { it.id }, b.map { it.id })
+        assertEquals(a.map { it.bestIndex }, b.map { it.bestIndex })
+        a.forEach { scenario ->
+            assertEquals(4, scenario.options.size)
+            assertTrue(scenario.bestIndex in 0 until 4)
+            assertEquals(100, scenario.options[scenario.bestIndex].score)
+        }
+        assertTrue(GAMES_CATALOG.any { it.id == "social-empathy-lab" })
+    }
+
+    @Test
+    fun `EnergyCheckIn maps hours and evening auto-Zen ritual`() {
+        val catalogIds = GAMES_CATALOG.map { it.id }.toSet()
+        assertEquals(EnergyCheckIn.MORNING_FRESH, EnergyCheckIn.suggestedForHour(8))
+        assertEquals(EnergyCheckIn.WORK_BREAK, EnergyCheckIn.suggestedForHour(13))
+        assertEquals(EnergyCheckIn.PRE_STUDY, EnergyCheckIn.suggestedForHour(17))
+        assertEquals(EnergyCheckIn.EVENING_TIRED, EnergyCheckIn.suggestedForHour(22))
+        assertTrue(EnergyCheckIn.EVENING_TIRED.preferZen)
+        EnergyCheckIn.entries.forEach { ritual ->
+            val ids = ritual.circuitGameIds()
+            assertEquals(ritual.stageCount, ids.size)
+            assertTrue(ids.all { it in catalogIds })
+        }
+    }
+
+    @Test
+    fun `WeeklyTournamentEngine creates deterministic fair seed and round-trips score slips`() {
+        val specA = WeeklyTournamentEngine.specForWeek("2026-W48")
+        val specB = WeeklyTournamentEngine.specForWeek("2026-W48")
+        val specGroup = WeeklyTournamentEngine.specForWeek("2026-W48", customGroupCode = "FAMIGLIA")
+        assertEquals(specA.seed, specB.seed)
+        assertEquals(specA.game.id, specB.game.id)
+        assertNotEquals(specA.seed, specGroup.seed)
+
+        val slip = WeeklyTournamentEngine.buildScoreSlip(specA, "Marco", 740, 92, 620)
+        val parsed = WeeklyTournamentEngine.parseScoreSlip(slip, expectedWeekKey = "2026-W48")
+        assertNotNull(parsed)
+        assertEquals("Marco", parsed?.playerName)
+        assertEquals(740, parsed?.score)
+        assertEquals(92, parsed?.accuracy)
+        assertEquals(620, parsed?.reactionMs)
+        assertNull(WeeklyTournamentEngine.parseScoreSlip(slip, expectedWeekKey = "2026-W49"))
+    }
+
+    @Test
+    fun `WeeklyStoryEngine generates empty and populated narratives safely`() {
+        val profile = UserProfile(logicScore = 80, memoryScore = 60, reflexScore = 70, empathyScore = 50, currentStreak = 5)
+        val emptyStory = WeeklyStoryEngine.generate(profile, emptyList(), emptyList(), 75)
+        assertEquals(0, emptyStory.sessionsThisWeek)
+        assertEquals("Empatia", emptyStory.blindSpotPillarIt)
+
+        val sessions = listOf(
+            TrainingSession(id = "1", gameId = "social-empathy-lab", pillar = CognitivePillar.EMPATHY.name, score = 600, accuracyPercent = 92, dateKey = "2026-11-28"),
+            TrainingSession(id = "2", gameId = "neural-circuit", pillar = CognitivePillar.LOGIC.name, score = 550, accuracyPercent = 88, dateKey = "2026-11-28")
+        )
+        val populatedStory = WeeklyStoryEngine.generate(profile, sessions, listOf(DailyStat(dateKey = "2026-11-28")), 82)
+        assertEquals(2, populatedStory.sessionsThisWeek)
+        assertEquals(90, populatedStory.avgAccuracyThisWeek)
+        assertTrue(populatedStory.narrativeIt.contains("90%"))
+    }
+
+    @Test
+    fun `GuidedProgramType schedules 14 valid catalog games per program`() {
+        val catalogIds = GAMES_CATALOG.map { it.id }.toSet()
+        GuidedProgramType.entries.forEach { program ->
+            assertEquals(14, program.scheduleGameIds.size)
+            assertTrue(program.scheduleGameIds.all { it in catalogIds })
+        }
+    }
+
+    @Test
+    fun `CognitiveBalanceEngine flags recovery break on low accuracy streak`() {
+        val profile = UserProfile(logicScore = 70, memoryScore = 70, reflexScore = 70, empathyScore = 70)
+        val today = "2026-11-28"
+        val tiredSessions = listOf(
+            TrainingSession(id = "a", gameId = "raven-matrix", pillar = CognitivePillar.LOGIC.name, accuracyPercent = 50, dateKey = today),
+            TrainingSession(id = "b", gameId = "digit-span", pillar = CognitivePillar.MEMORY.name, accuracyPercent = 55, dateKey = today)
+        )
+        val insight = CognitiveBalanceEngine.evaluate(profile, tiredSessions, null, today)
+        assertTrue(insight.needsRecoveryBreak)
     }
 }

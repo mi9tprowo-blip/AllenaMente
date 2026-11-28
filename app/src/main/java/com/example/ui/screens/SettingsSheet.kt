@@ -64,20 +64,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.example.R
 import com.example.data.model.AppTheme
 import com.example.data.model.MascotType
 import com.example.data.model.UserProfile
+import com.example.engine.FocusSoundscape
 import com.example.engine.ReminderHelper
 import com.example.engine.SoundSynthEngine
-
-import androidx.compose.material.icons.rounded.HelpOutline
+import com.example.ui.theme.GenerationalPreset
+import com.example.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsBottomSheet(
     profile: UserProfile,
     userEmail: String?,
+    themeMode: ThemeMode,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    generationalPreset: GenerationalPreset,
+    onSelectGenerationalPreset: (GenerationalPreset) -> Unit,
+    selectedSoundscape: FocusSoundscape,
+    onSelectSoundscape: (FocusSoundscape) -> Unit,
     onDismiss: () -> Unit,
     onSelectTheme: (AppTheme) -> Unit,
     onSelectMascot: (MascotType) -> Unit,
@@ -159,10 +173,35 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // 4 Visual Themes
+            // Global Light / Dark / System Mode Manager
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Modalità Tema Globale", style = MaterialTheme.typography.titleMedium)
+            }
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_theme_mode_selector")
+            ) {
+                ThemeMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = themeMode == mode,
+                        onClick = { onSelectThemeMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                        modifier = Modifier.testTag("theme_mode_${mode.name}")
+                    ) {
+                        Text(mode.labelIt)
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            // 4 Visual Themes (each adapts cleanly to Light & Dark)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Tema Visivo (4 Stili)", style = MaterialTheme.typography.titleMedium)
+                Text("Palette Visiva (4 Stili)", style = MaterialTheme.typography.titleMedium)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,16 +268,64 @@ fun SettingsBottomSheet(
                 }
             }
 
+            // Idea #8: Generational Profile Preset (Students, Workers, Over-65 Senior)
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Profilo Generazionale & Leggibilità", style = MaterialTheme.typography.titleMedium)
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GenerationalPreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = generationalPreset == preset,
+                        onClick = { onSelectGenerationalPreset(preset) },
+                        label = { Text(preset.labelIt) },
+                        modifier = Modifier.testTag("preset_chip_${preset.name}")
+                    )
+                }
+            }
+            Text(
+                text = generationalPreset.subtitleIt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             HorizontalDivider()
 
-            // Audio, Flusso Zen & Reminder Toggles
+            // Audio, Focus Soundscape, Flusso Zen & Reminder Toggles
             SettingsToggleRow(
                 icon = Icons.Rounded.VolumeUp,
                 title = "Audio Sintetizzato",
-                subtitle = if (profile.themeEnum() == AppTheme.OBSIDIAN_DARK) "Filtro Night Calm (-3dB) attivo" else "Sintesi PCM nativa a zero asset",
+                subtitle = if (themeMode == ThemeMode.DARK || profile.themeEnum() == AppTheme.OBSIDIAN_DARK) {
+                    "Filtro Night Calm (-3dB) attivo"
+                } else {
+                    "Sintesi PCM nativa a zero asset"
+                },
                 checked = profile.soundEnabled,
                 onCheckedChange = onToggleSound
             )
+
+            if (profile.soundEnabled) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text("Paesaggio Sonoro Focus (Offline)", style = MaterialTheme.typography.titleSmall)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FocusSoundscape.entries.forEach { scape ->
+                        FilterChip(
+                            selected = selectedSoundscape == scape,
+                            onClick = { onSelectSoundscape(scape) },
+                            label = { Text(scape.labelIt) }
+                        )
+                    }
+                }
+            }
 
             SettingsToggleRow(
                 icon = Icons.Rounded.SelfImprovement,

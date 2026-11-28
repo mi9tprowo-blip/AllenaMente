@@ -56,10 +56,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material3.IconButton
 import com.example.R
-import com.example.data.firebase.onGoogleSignInClicked
+import com.example.data.firebase.GoogleSignInHelper
+import com.example.data.firebase.GoogleSignInResult
 import com.example.ui.theme.LocalPillarColors
+import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.LocalThemeManager
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,14 +84,16 @@ private const val PROVISIONAL_ACCESS_CODE = "0000"
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit,
+    googleSignInHelper: GoogleSignInHelper,
+    onAuthSuccess: (FirebaseUser) -> Unit,
     onProvisionalAccess: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val pillars = LocalPillarColors.current
+    val style = LocalStyleTokens.current
+    val themeManager = LocalThemeManager.current
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -129,6 +138,24 @@ fun AuthScreen(
                 radius = size.minDimension * 0.36f,
                 center = Offset(size.width * 0.12f, size.height * 0.84f)
             )
+        }
+
+        // Top-right quick Light / Dark theme toggle
+        if (themeManager != null) {
+            IconButton(
+                onClick = { themeManager.toggleLightDark(style.isDark) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(48.dp)
+                    .testTag("auth_theme_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (style.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = if (style.isDark) "Passa al tema chiaro" else "Passa al tema scuro",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
 
         Column(
@@ -209,7 +236,7 @@ fun AuthScreen(
                     AuthFeatureRow(
                         icon = Icons.Rounded.CloudDone,
                         title = "Sync Cloud + Cache Offline",
-                        subtitle = "I tuoi 18 giochi, livelli e streak restano al sicuro anche cambiando telefono."
+                        subtitle = "I tuoi 19 giochi, livelli e streak restano al sicuro anche cambiando telefono."
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.AutoAwesome,
@@ -247,22 +274,29 @@ fun AuthScreen(
                 onClick = {
                     errorMessage = null
                     isLoading = true
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {
-                            isLoading = false
-                            onAuthSuccess()
-                        },
-                        onAuthError = { msg ->
-                            isLoading = false
-                            errorMessage = msg
-                        },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isLoading = false
+                    scope.launch {
+                        when (val result = googleSignInHelper.signInInteractive(context)) {
+                            is GoogleSignInResult.Success -> {
+                                isLoading = false
+                                onAuthSuccess(result.user)
+                            }
+                            GoogleSignInResult.Cancelled -> {
+                                isLoading = false
+                            }
+                            GoogleSignInResult.NoSavedCredentials -> {
+                                isLoading = false
+                                errorMessage = "Nessun account Google trovato sul dispositivo."
+                            }
+                            is GoogleSignInResult.Misconfigured -> {
+                                isLoading = false
+                                errorMessage = result.message
+                            }
+                            is GoogleSignInResult.Error -> {
+                                isLoading = false
+                                errorMessage = result.message
+                            }
                         }
-                    )
+                    }
                 },
                 enabled = !isLoading,
                 shape = RoundedCornerShape(16.dp),

@@ -16,7 +16,9 @@ data class CognitiveBalanceInsight(
     val focusPillar: CognitivePillar,
     val restingPillar: CognitivePillar?, // Non-null when trained 3+ times today (Cognitive Rest suggestion)
     val recommendedGame: GameDefinition,
-    val recommendationReason: String
+    val recommendationReason: String,
+    val needsRecoveryBreak: Boolean = false,
+    val recoveryReason: String = "Prenditi 45 secondi di respiro guidato per ricaricare attenzione e sguardo."
 )
 
 /**
@@ -94,13 +96,29 @@ object CognitiveBalanceEngine {
                 "Equilibrio al $balanceIndex%: rafforza ${focus.titleIt} (${scores[focus]}/100) con ${recommended.titleIt}."
         }
 
+        val todaySessions = recentSessions.filter { it.dateKey == todayDateKey }
+        val lowAccuracyStreak = todaySessions.take(2).let { lastTwo ->
+            lastTwo.size >= 2 && lastTwo.all { it.accuracyPercent < 65 }
+        }
+        val needsRecovery = fatiguedPillar != null || lowAccuracyStreak
+        val recoveryReason = when {
+            lowAccuracyStreak ->
+                "Le ultime due sessioni mostrano un piccolo calo di precisione: 45 secondi di respiro guidato aiutano a resettare la mente senza perdere la serie."
+            fatiguedPillar != null ->
+                "Hai allenato intensamente ${fatiguedPillar.titleIt} oggi (${todayCounts[fatiguedPillar]} sessioni). Una breve pausa di 45s migliora la qualità delle risposte."
+            else ->
+                "Una micro-pausa di 45 secondi di respiro guidato e decompressione oculare prima di ripartire in Flusso Zen."
+        }
+
         return CognitiveBalanceInsight(
             balanceIndex = balanceIndex,
             strongestPillar = strongest,
             focusPillar = focus,
             restingPillar = fatiguedPillar,
             recommendedGame = recommended,
-            recommendationReason = reason
+            recommendationReason = reason,
+            needsRecoveryBreak = needsRecovery,
+            recoveryReason = recoveryReason
         )
     }
 

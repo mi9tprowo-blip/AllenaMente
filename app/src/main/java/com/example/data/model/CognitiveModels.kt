@@ -235,6 +235,16 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         neuroTag = "Perspective-Taking • Giunzione TPJ",
         bonusPremium = true,
         supportsZenMode = true
+    ),
+    GameDefinition(
+        id = "social-empathy-lab",
+        titleIt = "Laboratorio Relazionale",
+        pillar = CognitivePillar.EMPATHY,
+        shortDescIt = "Scenari reali: negoziazione, sottotesto e ascolto attivo",
+        microTutorialIt = "Leggi una situazione di vita reale e scegli la risposta più empatica ed efficace. Dopo ogni scelta scoprirai la chiave relazionale.",
+        neuroTag = "Intelligenza Sociale • TPJ & mPFC",
+        bonusPremium = true,
+        supportsZenMode = true
     )
 )
 

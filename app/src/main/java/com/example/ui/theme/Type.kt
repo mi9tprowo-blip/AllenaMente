@@ -114,3 +114,26 @@ val AllenaMenteTypography = Typography(
         letterSpacing = 0.4.sp
     )
 )
+
+fun scaledAllenaMenteTypography(scale: Float): Typography {
+    if (scale == 1.0f) return AllenaMenteTypography
+    fun TextStyle.scaled(): TextStyle = copy(
+        fontSize = fontSize * scale,
+        lineHeight = lineHeight * scale
+    )
+    return Typography(
+        displayLarge = AllenaMenteTypography.displayLarge.scaled(),
+        headlineLarge = AllenaMenteTypography.headlineLarge.scaled(),
+        headlineMedium = AllenaMenteTypography.headlineMedium.scaled(),
+        headlineSmall = AllenaMenteTypography.headlineSmall.scaled(),
+        titleLarge = AllenaMenteTypography.titleLarge.scaled(),
+        titleMedium = AllenaMenteTypography.titleMedium.scaled(),
+        titleSmall = AllenaMenteTypography.titleSmall.scaled(),
+        bodyLarge = AllenaMenteTypography.bodyLarge.scaled(),
+        bodyMedium = AllenaMenteTypography.bodyMedium.scaled(),
+        bodySmall = AllenaMenteTypography.bodySmall.scaled(),
+        labelLarge = AllenaMenteTypography.labelLarge.scaled(),
+        labelMedium = AllenaMenteTypography.labelMedium.scaled(),
+        labelSmall = AllenaMenteTypography.labelSmall.scaled()
+    )
+}

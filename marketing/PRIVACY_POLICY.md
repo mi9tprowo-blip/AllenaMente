@@ -24,7 +24,7 @@ AllenaMente riduce al minimo i dati trattati:
 * **Nessun accesso a foto, archivio esterno, fotocamera, microfono o posizione.** L'esportazione della card immagine PNG utilizza esclusivamente la cache interna protetta dell'app tramite `FileProvider`.
 
 ## 4. Elenco Completo SDK Esterni, Condivisione e Pubblicità
-AllenaMente **non** integra SDK pubblicitari, disattiva la raccolta dell'Advertising ID e **non** vende né cede i tuoi dati personali a broker o reti di marketing. Gli unici SDK integrati sono: **Firebase Authentication + Credential Manager**, **Cloud Firestore**, **Firebase AI Logic + App Check**, **Google Analytics for Firebase (opt-in)** e **Coil** (immagini profilo). L'infrastruttura cloud è protetta con crittografia in transito (HTTPS/TLS) e regole zero-trust per utente. Consulta anche i [Termini e Condizioni e Licenze](TERMS_AND_CONDITIONS.md).
+AllenaMente **non** integra SDK pubblicitari, disattiva la raccolta dell'Advertising ID e **non** vende né cede i tuoi dati personali a broker o reti di marketing. Gli unici SDK integrati sono: **Firebase Authentication + Credential Manager**, **Cloud Firestore**, **Firebase AI Logic + App Check** e **Google Analytics for Firebase (opt-in)**. L'infrastruttura cloud è protetta con crittografia in transito (HTTPS/TLS) e regole zero-trust per utente. Consulta anche i [Termini e Condizioni e Licenze](TERMS_AND_CONDITIONS.md).
 
 ## 5. Diritti dell'Utente (GDPR — UE 2016/679)
 Direttamente all'interno dell'app (*Impostazioni & Privacy*) puoi esercitare in autonomia i tuoi diritti:

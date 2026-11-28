@@ -55,16 +55,26 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material3.OutlinedButton
 import com.example.data.model.DailyStat
 import com.example.data.model.DuelChallenge
 import com.example.data.model.UserProfile
 import com.example.data.model.gameById
 import com.example.engine.CognitiveBalanceInsight
+import com.example.engine.EnergyCheckIn
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeDashboardScreen(
     profile: UserProfile,
@@ -72,11 +82,17 @@ fun HomeDashboardScreen(
     todayDateKey: String,
     pendingDuel: DuelChallenge?,
     balanceInsight: CognitiveBalanceInsight,
+    energyCheckIn: EnergyCheckIn,
+    onSelectEnergyCheckIn: (EnergyCheckIn) -> Unit,
     onStartDailyCircuit: () -> Unit,
     onLaunchGame: (gameId: String) -> Unit,
     onAcceptDuel: (DuelChallenge) -> Unit,
     onDismissDuel: () -> Unit,
     onToggleZenMode: (Boolean) -> Unit,
+    onToggleLightDark: () -> Unit,
+    onOpenRecoveryBreak: () -> Unit,
+    onOpenWeeklyTournament: () -> Unit,
+    onLaunchMicroSpark: () -> Unit,
     onOpenCalibration: () -> Unit,
     onOpenTutorial: () -> Unit,
     onOpenSettings: () -> Unit
@@ -118,6 +134,18 @@ fun HomeDashboardScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onToggleLightDark,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_theme_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (style.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (style.isDark) "Passa al tema chiaro" else "Passa al tema scuro",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                     IconButton(
                         onClick = onOpenTutorial,
                         modifier = Modifier
@@ -317,14 +345,14 @@ fun HomeDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "CIRCUITO NEURALE DEL GIORNO",
+                                text = "RITUALE ADATTIVO • ${energyCheckIn.durationLabelIt.uppercase()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = if (ringsDone >= 4) "Circuito completato!" else "4 Pilastri in ~3 minuti",
-                                style = MaterialTheme.typography.headlineSmall,
+                                text = if (ringsDone >= 4) "Circuito completato!" else energyCheckIn.subtitleIt,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -338,6 +366,28 @@ fun HomeDashboardScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
+                        }
+                    }
+
+                    // Idea #2: 3-second Energy / Moment Check-in selector
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Come ti senti adesso?",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            EnergyCheckIn.entries.forEach { slot ->
+                                FilterChip(
+                                    selected = energyCheckIn == slot,
+                                    onClick = { onSelectEnergyCheckIn(slot) },
+                                    label = { Text(slot.labelIt, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.testTag("energy_chip_${slot.name}")
+                                )
+                            }
                         }
                     }
 
@@ -359,9 +409,17 @@ fun HomeDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
-                            selected = profile.zenFlowMode,
+                            selected = profile.zenFlowMode || energyCheckIn.preferZen,
                             onClick = { onToggleZenMode(!profile.zenFlowMode) },
-                            label = { Text("Flusso Zen (Senza Timer)") },
+                            label = {
+                                Text(
+                                    if (energyCheckIn.preferZen && !profile.zenFlowMode) {
+                                        "Flusso Zen (Auto Sera)"
+                                    } else {
+                                        "Flusso Zen (Senza Timer)"
+                                    }
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.SelfImprovement,
@@ -393,65 +451,106 @@ fun HomeDashboardScreen(
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (ringsDone >= 4) "Ripeti Circuito Quotidiano" else "Avvia Circuito (${ringsDone + 1}/4)",
+                            text = if (ringsDone >= 4) {
+                                "Ripeti Rituale (${energyCheckIn.shortLabelIt})"
+                            } else {
+                                "Avvia Rituale ${energyCheckIn.shortLabelIt} (${energyCheckIn.stageCount} tappe)"
+                            },
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
             }
 
-            // Smart Cognitive Balance & Rest Advisor Card (Harmony + Anti-Fatigue)
+            // Idea #3: Smart Cognitive Balance & Anti-Fatigue Recovery Card
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(
+                    style.cardBorderWidth,
+                    if (balanceInsight.needsRecoveryBreak) pillars.memory else MaterialTheme.colorScheme.outlineVariant
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onLaunchGame(balanceInsight.recommendedGame.id) }
                     .testTag("cognitive_balance_card")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(42.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clickable { onLaunchGame(balanceInsight.recommendedGame.id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (balanceInsight.needsRecoveryBreak) Icons.Rounded.Spa else Icons.Rounded.Balance,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (balanceInsight.needsRecoveryBreak) {
+                                    "Recupero Consigliato • Armonia ${balanceInsight.balanceIndex}%"
+                                } else {
+                                    "Consiglio Smart • Armonia ${balanceInsight.balanceIndex}%"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (balanceInsight.needsRecoveryBreak) balanceInsight.recoveryReason else balanceInsight.recommendationReason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Icon(
-                            imageVector = Icons.Rounded.Balance,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Avvia esercizio consigliato",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = if (balanceInsight.restingPillar != null) {
-                                "Riposo Cognitivo • Armonia ${balanceInsight.balanceIndex}%"
-                            } else {
-                                "Consiglio Smart • Armonia ${balanceInsight.balanceIndex}%"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = balanceInsight.recommendationReason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenRecoveryBreak,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("home_recovery_break_button")
+                        ) {
+                            Icon(Icons.Rounded.Spa, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pausa 45s", style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = onLaunchMicroSpark,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("home_micro_spark_button")
+                        ) {
+                            Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Lampo 60s", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Avvia esercizio consigliato",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
 
@@ -487,9 +586,9 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Extra Bonus Spotlight Quick Access
+            // Extra Bonus & Differentiating Spotlight Quick Access
             Text(
-                text = "Extra Bonus • Anteprima Premium",
+                text = "Esperienze Esclusive AllenaMente",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
@@ -499,10 +598,36 @@ fun HomeDashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 BonusQuickCard(
+                    title = "Laboratorio Relazionale",
+                    subtitle = "Empatia • Vita Reale",
+                    icon = Icons.Rounded.Forum,
+                    accent = pillars.empathy,
+                    onClick = { onLaunchGame("social-empathy-lab") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_social_empathy_card")
+                )
+                BonusQuickCard(
+                    title = "Torneo Fair-Seed",
+                    subtitle = "Sfida Settimanale",
+                    icon = Icons.Rounded.EmojiEvents,
+                    accent = pillars.logic,
+                    onClick = onOpenWeeklyTournament,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_weekly_tournament_card")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BonusQuickCard(
                     title = "Circuito Sinaptico",
                     subtitle = "Logica • BFS 90°",
                     icon = Icons.Rounded.Memory,
-                    accent = pillars.logic,
+                    accent = pillars.memory,
                     onClick = { onLaunchGame("neural-circuit") },
                     modifier = Modifier
                         .weight(1f)
@@ -512,7 +637,7 @@ fun HomeDashboardScreen(
                     title = "Bussola Empatica",
                     subtitle = "Empatia • Director",
                     icon = Icons.Rounded.Explore,
-                    accent = pillars.empathy,
+                    accent = pillars.reflex,
                     onClick = { onLaunchGame("perspective-compass") },
                     modifier = Modifier
                         .weight(1f)
