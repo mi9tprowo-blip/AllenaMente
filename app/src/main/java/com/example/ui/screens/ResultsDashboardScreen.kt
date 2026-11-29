@@ -59,9 +59,13 @@ import com.example.data.model.UserProfile
 import com.example.data.model.gameById
 import androidx.compose.material.icons.rounded.AutoStories
 import com.example.engine.EditorialCardExporter
+import com.example.engine.HabitAndAchievementsEngine
 import com.example.engine.WeeklyStoryEngine
+import com.example.ui.components.AchievementsShowcaseCard
 import com.example.ui.components.CognitiveRadarChart
+import com.example.ui.components.MonthlyHabitCalendarCard
 import com.example.ui.components.PerformanceTimelineChart
+import com.example.ui.components.WeeklyGoalBarCard
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 
@@ -71,6 +75,8 @@ fun ResultsDashboardScreen(
     sessions: List<TrainingSession>,
     dailyStats: List<DailyStat>,
     balanceIndex: Int,
+    weeklyGoalTarget: Int,
+    onSelectWeeklyGoalTarget: (Int) -> Unit,
     coachState: UiState<CoachVerdict>,
     onRequestAiCoach: (forceRefresh: Boolean) -> Unit,
     onLaunchRecommendedGame: (gameId: String) -> Unit,
@@ -87,6 +93,15 @@ fun ResultsDashboardScreen(
     }
     val weeklyStory = remember(profile, sessions, dailyStats, balanceIndex) {
         WeeklyStoryEngine.generate(profile, sessions, dailyStats, balanceIndex)
+    }
+    val weeklyGoalProgress = remember(dailyStats, weeklyGoalTarget) {
+        HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, weeklyGoalTarget)
+    }
+    val monthlyCalendar = remember(dailyStats, profile.lastFreezeUsedDate) {
+        HabitAndAchievementsEngine.buildMonthlyCalendar(dailyStats, profile.lastFreezeUsedDate)
+    }
+    val achievements = remember(profile, sessions, dailyStats, balanceIndex) {
+        HabitAndAchievementsEngine.evaluateAchievements(profile, sessions, dailyStats, balanceIndex)
     }
 
     LazyColumn(
@@ -417,6 +432,22 @@ fun ResultsDashboardScreen(
                     }
                 }
             }
+        }
+
+        // Feature #3: Flexible Weekly Goal + Monthly Habit Calendar + Achievements Showcase
+        item {
+            WeeklyGoalBarCard(
+                progress = weeklyGoalProgress,
+                onSelectTargetDays = onSelectWeeklyGoalTarget
+            )
+        }
+
+        item {
+            MonthlyHabitCalendarCard(calendar = monthlyCalendar)
+        }
+
+        item {
+            AchievementsShowcaseCard(badges = achievements)
         }
 
         // Collapsible Deep Dive Panel: 4-Axis Radar + Timeline + Shareable Neural Card

@@ -51,7 +51,11 @@ data class ActiveGameLaunch(
     val dailyCircuitStage: Int? = null, // 0..(dailyCircuitTotalStages-1)
     val dailyCircuitTotalStages: Int = 4,
     val tournamentSpec: WeeklyTournamentSpec? = null,
-    val isMicroSpark: Boolean = false
+    val isMicroSpark: Boolean = false,
+    val isPracticeMode: Boolean = false,
+    val previousBestScore: Int = 0,
+    val previousAvgScore: Int = 0,
+    val customCircuitLabel: String? = null
 )
 
 class AllenaMenteViewModel(
@@ -179,6 +183,9 @@ class AllenaMenteViewModel(
         _energyCheckIn.value = checkIn
         analytics.logPreferenceChanged("energy_checkin", checkIn.name)
     }
+
+    private var activeCircuitQueue: List<String> = emptyList()
+    private var activeCircuitCustomLabel: String? = null
 
     // Daily circuit games adapted by active EnergyCheckIn
     fun currentCircuitGameIds(): List<String> = _energyCheckIn.value.circuitGameIds()
@@ -337,12 +344,24 @@ class AllenaMenteViewModel(
         dailyCircuitTotalStages: Int = 4,
         tournamentSpec: WeeklyTournamentSpec? = null,
         isMicroSpark: Boolean = false,
+        isPracticeMode: Boolean = false,
+        customCircuitLabel: String? = null,
         source: GameLaunchSource = GameLaunchSource.GYM_CATALOG
     ) {
         val game = GAMES_CATALOG.firstOrNull { it.id == gameId } ?: GAMES_CATALOG.first()
-        val effectiveZen = zenMode && game.supportsZenMode && duelChallenge == null && tournamentSpec == null
+        val effectiveZen = if (isPracticeMode) {
+            true
+        } else {
+            zenMode && game.supportsZenMode && duelChallenge == null && tournamentSpec == null
+        }
         val safeLevel = level.coerceIn(1, 100)
         val seed = customSeed ?: com.example.engine.Mulberry32.seedFor(gameId, safeLevel)
+        val pastForGame = (sessionsState.value as? UiState.Success)?.data
+            .orEmpty()
+            .filter { it.gameId == gameId }
+        val prevBest = pastForGame.maxOfOrNull { it.score } ?: 0
+        val prevAvg = if (pastForGame.isEmpty()) 0 else pastForGame.map { it.score }.average().toInt()
+
         _lastResult.value = null
         _activeGame.value = ActiveGameLaunch(
             gameId = gameId,
@@ -353,7 +372,11 @@ class AllenaMenteViewModel(
             dailyCircuitStage = dailyCircuitStage,
             dailyCircuitTotalStages = dailyCircuitTotalStages,
             tournamentSpec = tournamentSpec,
-            isMicroSpark = isMicroSpark
+            isMicroSpark = isMicroSpark,
+            isPracticeMode = isPracticeMode,
+            previousBestScore = prevBest,
+            previousAvgScore = prevAvg,
+            customCircuitLabel = customCircuitLabel
         )
         analytics.logGameStart(
             gameId = gameId,
@@ -365,9 +388,24 @@ class AllenaMenteViewModel(
         )
     }
 
+    fun launchPracticeGame(gameId: String, level: Int) {
+        activeCircuitQueue = emptyList()
+        activeCircuitCustomLabel = null
+        launchGame(
+            gameId = gameId,
+            level = level,
+            zenMode = true,
+            customSeed = com.example.engine.Mulberry32.seedFor("practice-$gameId", level, 77),
+            isPracticeMode = true,
+            source = GameLaunchSource.GYM_CATALOG
+        )
+    }
+
     fun launchDailyCircuit(profile: UserProfile, todayStat: DailyStat?) {
         val checkIn = _energyCheckIn.value
         val circuitGames = checkIn.circuitGameIds()
+        activeCircuitQueue = circuitGames
+        activeCircuitCustomLabel = null
         val totalStages = circuitGames.size
         val nextStage = circuitGames.indexOfFirst { gId ->
             val pillar = GAMES_CATALOG.firstOrNull { it.id == gId }?.pillar
@@ -394,7 +432,31 @@ class AllenaMenteViewModel(
         )
     }
 
+    fun launchCustomCircuit(
+        gameIds: List<String>,
+        profile: UserProfile,
+        label: String = "Routine Preferiti"
+    ) {
+        val validIds = GAMES_CATALOG.map { it.id }.toSet()
+        val queue = gameIds.filter { it in validIds }.distinct()
+        if (queue.isEmpty()) return
+        activeCircuitQueue = queue
+        activeCircuitCustomLabel = label
+        val firstId = queue.first()
+        launchGame(
+            gameId = firstId,
+            level = profile.unlockedLevelFor(firstId),
+            zenMode = profile.zenFlowMode,
+            dailyCircuitStage = 0,
+            dailyCircuitTotalStages = queue.size,
+            customCircuitLabel = label,
+            source = GameLaunchSource.GYM_CATALOG
+        )
+    }
+
     fun launchTournamentGame(spec: WeeklyTournamentSpec) {
+        activeCircuitQueue = emptyList()
+        activeCircuitCustomLabel = null
         launchGame(
             gameId = spec.game.id,
             level = spec.level,
@@ -406,6 +468,8 @@ class AllenaMenteViewModel(
     }
 
     fun launchMicroSpark(gameId: String, profile: UserProfile) {
+        activeCircuitQueue = emptyList()
+        activeCircuitCustomLabel = null
         launchGame(
             gameId = gameId,
             level = profile.unlockedLevelFor(gameId),
@@ -418,13 +482,22 @@ class AllenaMenteViewModel(
     fun exitActiveGame() {
         _activeGame.value = null
         _lastResult.value = null
+        activeCircuitQueue = emptyList()
+        activeCircuitCustomLabel = null
     }
 
     fun finishActiveGame(result: SessionResult) {
+        val active = _activeGame.value
+        // Penalty-free practice mode: show summary without mutating profile, streak, or Firestore
+        if (active?.isPracticeMode == true) {
+            _lastResult.value = result.copy(unlockedNextLevel = false)
+            return
+        }
+
         val currentProfile = (profileState.value as? UiState.Success)?.data ?: return
         val dailyList = (dailyStatsState.value as? UiState.Success)?.data.orEmpty()
         val todayStat = dailyList.firstOrNull { it.dateKey == todayDateKey }
-        val activeStage = _activeGame.value?.dailyCircuitStage
+        val activeStage = active?.dailyCircuitStage
 
         if (useLocalOnly) {
             val unlocked = recordProvisionalSession(currentProfile, dailyList, todayStat, result)
@@ -568,19 +641,24 @@ class AllenaMenteViewModel(
     fun advanceDailyCircuitIfApplicable() {
         val active = _activeGame.value
         val currentProfile = (profileState.value as? UiState.Success)?.data
-        val circuitGames = currentCircuitGameIds()
-        if (active?.dailyCircuitStage != null && currentProfile != null && active.dailyCircuitStage + 1 < circuitGames.size) {
+        val queue = activeCircuitQueue.ifEmpty { currentCircuitGameIds() }
+        if (active?.dailyCircuitStage != null && currentProfile != null && active.dailyCircuitStage + 1 < queue.size) {
             val nextStage = active.dailyCircuitStage + 1
-            val nextGameId = circuitGames[nextStage]
-            val adaptiveZen = currentProfile.zenFlowMode || _energyCheckIn.value.preferZen
+            val nextGameId = queue[nextStage]
+            val adaptiveZen = if (activeCircuitCustomLabel != null) {
+                currentProfile.zenFlowMode
+            } else {
+                currentProfile.zenFlowMode || _energyCheckIn.value.preferZen
+            }
             analytics.logDailyCircuitStageAdvanced(nextStage = nextStage, gameId = nextGameId)
             launchGame(
                 gameId = nextGameId,
                 level = currentProfile.unlockedLevelFor(nextGameId),
                 zenMode = adaptiveZen,
                 dailyCircuitStage = nextStage,
-                dailyCircuitTotalStages = circuitGames.size,
-                source = GameLaunchSource.DAILY_CIRCUIT
+                dailyCircuitTotalStages = queue.size,
+                customCircuitLabel = activeCircuitCustomLabel,
+                source = if (activeCircuitCustomLabel != null) GameLaunchSource.GYM_CATALOG else GameLaunchSource.DAILY_CIRCUIT
             )
         } else {
             exitActiveGame()

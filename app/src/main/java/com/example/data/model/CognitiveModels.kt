@@ -245,6 +245,26 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         neuroTag = "Intelligenza Sociale • TPJ & mPFC",
         bonusPremium = true,
         supportsZenMode = true
+    ),
+    GameDefinition(
+        id = "quick-math",
+        titleIt = "Calcolo Lampo",
+        pillar = CognitivePillar.LOGIC,
+        shortDescIt = "Catene mentali, sconti e stime rapide da vita reale",
+        microTutorialIt = "Risolvi mentalmente catene aritmetiche, percentuali di sconto e confronti numerici rapidi.",
+        neuroTag = "Fluenza Numerica • Solco Intraparietale",
+        bonusPremium = true,
+        supportsZenMode = true
+    ),
+    GameDefinition(
+        id = "verbal-compass",
+        titleIt = "Bussola Lessicale",
+        pillar = CognitivePillar.MEMORY,
+        shortDescIt = "Sinonimi precisi, parole intruse e analogie verbali",
+        microTutorialIt = "Scegli il sinonimo esatto, scova la parola intrusa o completa l'analogia con spiegazione immediata.",
+        neuroTag = "Agilità Verbale • Area di Wernicke",
+        bonusPremium = true,
+        supportsZenMode = true
     )
 )
 

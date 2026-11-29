@@ -78,10 +78,15 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import com.example.engine.CognitiveBalanceEngine
 import com.example.engine.DuelLinkCodec
+import com.example.engine.FavoritesStore
 import com.example.engine.FocusSoundscapeEngine
 import com.example.engine.GuidedProgramStore
+import com.example.engine.HabitAndAchievementsEngine
+import com.example.engine.HapticsHelper
 import com.example.engine.Mulberry32
+import com.example.engine.ReminderHelper
 import com.example.engine.TournamentEntry
+import com.example.engine.WeeklyGoalStore
 import com.example.engine.WeeklyTournamentEngine
 import com.example.ui.components.AllenaMenteTutorialDialog
 import com.example.ui.components.RecoveryBreathingDialog
@@ -110,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
     private var deepLinkDuelState by mutableStateOf<DuelChallenge?>(null)
     private var pendingMicroSparkGameId by mutableStateOf<String?>(null)
+    private var pendingOpenDailyCircuit by mutableStateOf(false)
     private lateinit var analyticsTracker: AnalyticsTracker
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,6 +125,9 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         analyticsTracker = FirebaseAnalyticsTracker(applicationContext)
         FocusSoundscapeEngine.loadPreference(applicationContext)
+        HapticsHelper.init(applicationContext)
+        FavoritesStore.load(applicationContext)
+        WeeklyGoalStore.load(applicationContext)
 
         handleLaunchIntent(intent)
         enableEdgeToEdge()
@@ -129,7 +138,9 @@ class MainActivity : ComponentActivity() {
                 incomingDuel = deepLinkDuelState,
                 onConsumeIncomingDuel = { deepLinkDuelState = null },
                 incomingMicroSparkGameId = pendingMicroSparkGameId,
-                onConsumeMicroSpark = { pendingMicroSparkGameId = null }
+                onConsumeMicroSpark = { pendingMicroSparkGameId = null },
+                incomingOpenDailyCircuit = pendingOpenDailyCircuit,
+                onConsumeOpenDailyCircuit = { pendingOpenDailyCircuit = false }
             )
         }
     }
@@ -152,6 +163,9 @@ class MainActivity : ComponentActivity() {
                 ?: AllenaMenteMicroSparkWidget.dailySparkForToday().first
             pendingMicroSparkGameId = sparkGame
         }
+        if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT, false)) {
+            pendingOpenDailyCircuit = true
+        }
     }
 }
 
@@ -161,7 +175,9 @@ private fun AppRoot(
     incomingDuel: DuelChallenge?,
     onConsumeIncomingDuel: () -> Unit,
     incomingMicroSparkGameId: String?,
-    onConsumeMicroSpark: () -> Unit
+    onConsumeMicroSpark: () -> Unit,
+    incomingOpenDailyCircuit: Boolean,
+    onConsumeOpenDailyCircuit: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -288,6 +304,8 @@ private fun AppRoot(
                 isProvisionalMode = provisionalActive,
                 incomingMicroSparkGameId = incomingMicroSparkGameId,
                 onConsumeMicroSpark = onConsumeMicroSpark,
+                incomingOpenDailyCircuit = incomingOpenDailyCircuit,
+                onConsumeOpenDailyCircuit = onConsumeOpenDailyCircuit,
                 onSignOut = {
                     if (provisionalActive) {
                         analytics.logSignOut("provisional")
@@ -315,11 +333,16 @@ private fun AuthenticatedAllenaMenteShell(
     isProvisionalMode: Boolean,
     incomingMicroSparkGameId: String?,
     onConsumeMicroSpark: () -> Unit,
+    incomingOpenDailyCircuit: Boolean,
+    onConsumeOpenDailyCircuit: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val globalThemeState by themeManager.state.collectAsStateWithLifecycle()
     val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
+    val hapticsEnabled by HapticsHelper.enabled.collectAsStateWithLifecycle()
+    val favoriteGameIds by FavoritesStore.favorites.collectAsStateWithLifecycle()
+    val weeklyGoalTarget by WeeklyGoalStore.targetDays.collectAsStateWithLifecycle()
     val profileUi by viewModel.profileState.collectAsStateWithLifecycle()
     val sessionsUi by viewModel.sessionsState.collectAsStateWithLifecycle()
     val dailyStatsUi by viewModel.dailyStatsState.collectAsStateWithLifecycle()
@@ -342,6 +365,9 @@ private fun AuthenticatedAllenaMenteShell(
     val balanceInsight = remember(profile, sessions, todayStat, viewModel.todayDateKey) {
         CognitiveBalanceEngine.evaluate(profile, sessions, todayStat, viewModel.todayDateKey)
     }
+    val weeklyGoalProgress = remember(dailyStats, weeklyGoalTarget) {
+        HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, weeklyGoalTarget)
+    }
 
     var programProgress by remember(context) { mutableStateOf(GuidedProgramStore.load(context)) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Esercizi, 2=Risultati
@@ -355,6 +381,12 @@ private fun AuthenticatedAllenaMenteShell(
     LaunchedEffect(profileUi) {
         if (profileUi is UiState.Success) {
             themeManager.syncProfileTheme(profile.themeEnum())
+            if (profile.reminderEnabled) {
+                ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
+            }
+            if ((todayStat?.sessionsCount ?: 0) > 0) {
+                ReminderHelper.recordWorkoutCompletedToday(context, viewModel.todayDateKey)
+            }
             AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
                 context = context,
                 ringsDone = todayStat?.completedRingsCount ?: 0,
@@ -368,6 +400,13 @@ private fun AuthenticatedAllenaMenteShell(
         if (incomingMicroSparkGameId != null && profileUi is UiState.Success) {
             viewModel.launchMicroSpark(incomingMicroSparkGameId, profile)
             onConsumeMicroSpark()
+        }
+    }
+
+    LaunchedEffect(incomingOpenDailyCircuit, profileUi) {
+        if (incomingOpenDailyCircuit && profileUi is UiState.Success) {
+            viewModel.launchDailyCircuit(profile, todayStat)
+            onConsumeOpenDailyCircuit()
         }
     }
 
@@ -442,33 +481,44 @@ private fun AuthenticatedAllenaMenteShell(
                 sessionResult = lastResult,
                 onCompleteGame = { result ->
                     viewModel.finishActiveGame(result)
-                    programProgress = GuidedProgramStore.markTodayCompletedIfMatching(
-                        context = context,
-                        playedGameId = result.gameId,
-                        todayDateKey = viewModel.todayDateKey
-                    )
-                    currentGame.tournamentSpec?.let { spec ->
-                        WeeklyTournamentEngine.upsertEntry(
+                    if (!currentGame.isPracticeMode) {
+                        ReminderHelper.recordWorkoutCompletedToday(context, viewModel.todayDateKey)
+                        programProgress = GuidedProgramStore.markTodayCompletedIfMatching(
                             context = context,
-                            spec = spec,
-                            entry = TournamentEntry(
-                                id = "me_${profile.userId}",
-                                playerName = profile.displayName,
-                                score = result.score,
-                                accuracy = result.accuracyPercent,
-                                reactionMs = result.avgReactionMs,
-                                isCurrentUser = true
+                            playedGameId = result.gameId,
+                            todayDateKey = viewModel.todayDateKey
+                        )
+                        currentGame.tournamentSpec?.let { spec ->
+                            WeeklyTournamentEngine.upsertEntry(
+                                context = context,
+                                spec = spec,
+                                entry = TournamentEntry(
+                                    id = "me_${profile.userId}",
+                                    playerName = profile.displayName,
+                                    score = result.score,
+                                    accuracy = result.accuracyPercent,
+                                    reactionMs = result.avgReactionMs,
+                                    isCurrentUser = true
+                                )
                             )
+                        }
+                        AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
+                            context = context,
+                            ringsDone = ((todayStat?.completedRingsCount ?: 0) + 1).coerceAtMost(4),
+                            streak = maxOf(1, profile.currentStreak),
+                            speedIndex = profile.speedIndex
                         )
                     }
-                    AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
-                        context = context,
-                        ringsDone = ((todayStat?.completedRingsCount ?: 0) + 1).coerceAtMost(4),
-                        streak = maxOf(1, profile.currentStreak),
-                        speedIndex = profile.speedIndex
-                    )
                 },
                 onAdvanceCircuit = { viewModel.advanceDailyCircuitIfApplicable() },
+                onStartOfficialAfterPractice = {
+                    viewModel.launchGame(
+                        gameId = currentGame.gameId,
+                        level = currentGame.level,
+                        zenMode = profile.zenFlowMode,
+                        source = GameLaunchSource.GYM_CATALOG
+                    )
+                },
                 onReplayWithSeed = { newSeed ->
                     viewModel.launchGame(
                         gameId = currentGame.gameId,
@@ -480,6 +530,8 @@ private fun AuthenticatedAllenaMenteShell(
                         dailyCircuitTotalStages = currentGame.dailyCircuitTotalStages,
                         tournamentSpec = currentGame.tournamentSpec,
                         isMicroSpark = currentGame.isMicroSpark,
+                        isPracticeMode = currentGame.isPracticeMode,
+                        customCircuitLabel = currentGame.customCircuitLabel,
                         source = GameLaunchSource.REPLAY
                     )
                 },
@@ -604,6 +656,11 @@ private fun AuthenticatedAllenaMenteShell(
                                     pendingDuel = pendingDuel,
                                     balanceInsight = balanceInsight,
                                     energyCheckIn = energyCheckIn,
+                                    weeklyGoalProgress = weeklyGoalProgress,
+                                    onSelectWeeklyGoalTarget = { days ->
+                                        WeeklyGoalStore.setTargetDays(context, days)
+                                        analytics.logPreferenceChanged("weekly_goal_days", days.toString())
+                                    },
                                     onSelectEnergyCheckIn = { viewModel.selectEnergyCheckIn(it) },
                                     onStartDailyCircuit = { viewModel.launchDailyCircuit(profile, todayStat) },
                                     onLaunchGame = { gameId ->
@@ -648,6 +705,8 @@ private fun AuthenticatedAllenaMenteShell(
 
                                 1 -> GymCatalogScreen(
                                     profile = profile,
+                                    sessions = sessions,
+                                    favoriteGameIds = favoriteGameIds,
                                     programProgress = programProgress,
                                     onSelectProgram = { chosen ->
                                         programProgress = GuidedProgramStore.selectProgram(context, chosen)
@@ -665,6 +724,12 @@ private fun AuthenticatedAllenaMenteShell(
                                             source = GameLaunchSource.GYM_CATALOG
                                         )
                                     },
+                                    onToggleFavorite = { gameId ->
+                                        FavoritesStore.toggleFavorite(context, gameId)
+                                    },
+                                    onLaunchFavoriteCircuit = { favIds ->
+                                        viewModel.launchCustomCircuit(favIds, profile, label = "Routine Preferiti")
+                                    },
                                     onOpenWeeklyTournament = { showWeeklyTournamentSheet = true },
                                     onLaunchGame = { gameId, level, zen ->
                                         viewModel.launchGame(
@@ -673,6 +738,9 @@ private fun AuthenticatedAllenaMenteShell(
                                             zenMode = zen,
                                             source = GameLaunchSource.GYM_CATALOG
                                         )
+                                    },
+                                    onLaunchPractice = { gameId, level ->
+                                        viewModel.launchPracticeGame(gameId, level)
                                     },
                                     onShareDuelChallenge = { gameId, level ->
                                         analytics.logShare("duel_challenge", "${gameId}_lv$level")
@@ -699,6 +767,11 @@ private fun AuthenticatedAllenaMenteShell(
                                     sessions = sessions,
                                     dailyStats = dailyStats,
                                     balanceIndex = balanceInsight.balanceIndex,
+                                    weeklyGoalTarget = weeklyGoalTarget,
+                                    onSelectWeeklyGoalTarget = { days ->
+                                        WeeklyGoalStore.setTargetDays(context, days)
+                                        analytics.logPreferenceChanged("weekly_goal_days", days.toString())
+                                    },
                                     coachState = coachUi,
                                     onRequestAiCoach = { force -> viewModel.requestAiCoachVerdict(forceRefresh = force) },
                                     onLaunchRecommendedGame = { recId ->
@@ -816,8 +889,16 @@ private fun AuthenticatedAllenaMenteShell(
                 },
                 onSelectMascot = { mascot -> viewModel.updatePreferences(mascot = mascot) },
                 onToggleSound = { enabled -> viewModel.updatePreferences(soundEnabled = enabled) },
+                hapticsEnabled = hapticsEnabled,
+                onToggleHaptics = { enabled ->
+                    HapticsHelper.setEnabled(context, enabled)
+                    analytics.logPreferenceChanged("haptics_enabled", enabled.toString())
+                },
                 onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },
                 onToggleReminder = { enabled -> viewModel.updatePreferences(reminderEnabled = enabled) },
+                onSelectReminderTime = { h, m ->
+                    viewModel.updatePreferences(reminderHour = h, reminderMinute = m)
+                },
                 analyticsEnabled = analyticsEnabled,
                 onToggleAnalytics = { enabled -> viewModel.setAnalyticsEnabled(enabled) },
                 onOpenTutorial = {

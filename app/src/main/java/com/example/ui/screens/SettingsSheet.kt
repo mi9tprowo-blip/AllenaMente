@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -96,8 +97,11 @@ fun SettingsBottomSheet(
     onSelectTheme: (AppTheme) -> Unit,
     onSelectMascot: (MascotType) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    hapticsEnabled: Boolean = true,
+    onToggleHaptics: (Boolean) -> Unit = {},
     onToggleZenMode: (Boolean) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
+    onSelectReminderTime: (hour: Int, minute: Int) -> Unit = { _, _ -> },
     analyticsEnabled: Boolean = true,
     onToggleAnalytics: (Boolean) -> Unit = {},
     onOpenTutorial: () -> Unit,
@@ -114,9 +118,11 @@ fun SettingsBottomSheet(
     ) { granted ->
         if (granted) {
             onToggleReminder(true)
+            ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
             ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
         } else {
             onToggleReminder(false)
+            ReminderHelper.cancelDailyReminder(context)
         }
     }
 
@@ -328,6 +334,15 @@ fun SettingsBottomSheet(
             }
 
             SettingsToggleRow(
+                icon = Icons.Rounded.Vibration,
+                title = "Feedback Tattile (Vibrazione)",
+                subtitle = "Impulsi leggeri su risposte corrette, errori e traguardi",
+                checked = hapticsEnabled,
+                onCheckedChange = onToggleHaptics,
+                switchTag = "settings_haptics_toggle"
+            )
+
+            SettingsToggleRow(
                 icon = Icons.Rounded.SelfImprovement,
                 title = "Flusso Zen (Senza Timer)",
                 subtitle = "Rimuove la pressione temporale su puzzle spaziali e logici",
@@ -337,12 +352,13 @@ fun SettingsBottomSheet(
 
             SettingsToggleRow(
                 icon = Icons.Rounded.NotificationsActive,
-                title = "Promemoria Quotidiano",
-                subtitle = "Notifica gentile alle %02d:%02d (senza permessi allarme esatto)".format(profile.reminderHour, profile.reminderMinute),
+                title = "Promemoria Quotidiano (WorkManager)",
+                subtitle = "Notifica automatica alle %02d:%02d • salta se hai già giocato oggi".format(profile.reminderHour, profile.reminderMinute),
                 checked = profile.reminderEnabled,
                 onCheckedChange = { wantEnable ->
                     if (!wantEnable) {
                         onToggleReminder(false)
+                        ReminderHelper.cancelDailyReminder(context)
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val hasPerm = ContextCompat.checkSelfPermission(
                             context,
@@ -350,16 +366,40 @@ fun SettingsBottomSheet(
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasPerm) {
                             onToggleReminder(true)
+                            ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
                             ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
                         } else {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     } else {
                         onToggleReminder(true)
+                        ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
                         ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
                     }
-                }
+                },
+                switchTag = "settings_reminder_toggle"
             )
+
+            if (profile.reminderEnabled) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ReminderHelper.PRESET_TIMES.forEach { (h, m) ->
+                        val isSelected = profile.reminderHour == h && profile.reminderMinute == m
+                        val label = "%02d:%02d".format(h, m)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                onSelectReminderTime(h, m)
+                                ReminderHelper.scheduleDailyReminder(context, h, m)
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("reminder_time_${h}_$m")
+                        )
+                    }
+                }
+            }
 
             HorizontalDivider()
 

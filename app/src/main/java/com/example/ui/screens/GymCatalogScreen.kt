@@ -55,13 +55,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.LinearProgressIndicator
 import com.example.data.model.CognitivePillar
 import com.example.data.model.GAMES_CATALOG
 import com.example.data.model.GameDefinition
+import com.example.data.model.TrainingSession
 import com.example.data.model.UserProfile
 import com.example.engine.GuidedProgramProgress
 import com.example.engine.GuidedProgramType
+import com.example.ui.components.GameMiniTrendSparkline
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import kotlin.math.roundToInt
@@ -70,28 +75,36 @@ import kotlin.math.roundToInt
 @Composable
 fun GymCatalogScreen(
     profile: UserProfile,
+    sessions: List<TrainingSession>,
+    favoriteGameIds: List<String>,
     programProgress: GuidedProgramProgress,
     onSelectProgram: (GuidedProgramType) -> Unit,
     onLaunchProgramDay: (GuidedProgramProgress) -> Unit,
+    onToggleFavorite: (gameId: String) -> Unit,
+    onLaunchFavoriteCircuit: (gameIds: List<String>) -> Unit,
     onOpenWeeklyTournament: () -> Unit,
     onLaunchGame: (gameId: String, level: Int, zenMode: Boolean) -> Unit,
+    onLaunchPractice: (gameId: String, level: Int) -> Unit,
     onShareDuelChallenge: (gameId: String, level: Int) -> Unit
 ) {
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedPillar by remember { mutableStateOf<CognitivePillar?>(null) }
+    var showOnlyFavorites by remember { mutableStateOf(false) }
     var selectedGameForSheet by remember { mutableStateOf<GameDefinition?>(null) }
+    val favoritesSet = remember(favoriteGameIds) { favoriteGameIds.toSet() }
 
-    val filteredGames = remember(searchQuery, selectedPillar) {
+    val filteredGames = remember(searchQuery, selectedPillar, showOnlyFavorites, favoritesSet) {
         GAMES_CATALOG.filter { game ->
+            val matchesFav = !showOnlyFavorites || game.id in favoritesSet
             val matchesPillar = selectedPillar == null || game.pillar == selectedPillar
             val q = searchQuery.trim().lowercase()
             val matchesSearch = q.isEmpty() ||
                 game.titleIt.lowercase().contains(q) ||
                 game.shortDescIt.lowercase().contains(q) ||
                 game.neuroTag.lowercase().contains(q)
-            matchesPillar && matchesSearch
+            matchesFav && matchesPillar && matchesSearch
         }
     }
 
@@ -240,6 +253,52 @@ fun GymCatalogScreen(
             }
         }
 
+        // Feature #5: Custom Favorite Routine Launcher Banner (when >= 1 favorite saved)
+        if (favoriteGameIds.isNotEmpty()) {
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                    border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("favorites_routine_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = pillars.logic, modifier = Modifier.size(26.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "La tua Routine Preferiti (${favoriteGameIds.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Gioca i tuoi esercizi preferiti in sequenza personalizzata",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Button(
+                            onClick = { onLaunchFavoriteCircuit(favoriteGameIds) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("launch_favorites_routine_button")
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Avvia")
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             OutlinedTextField(
                 value = searchQuery,
@@ -265,9 +324,27 @@ fun GymCatalogScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
-                        selected = selectedPillar == null,
-                        onClick = { selectedPillar = null },
+                        selected = selectedPillar == null && !showOnlyFavorites,
+                        onClick = {
+                            selectedPillar = null
+                            showOnlyFavorites = false
+                        },
                         label = { Text("Tutti (${GAMES_CATALOG.size})") }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = showOnlyFavorites,
+                        onClick = { showOnlyFavorites = !showOnlyFavorites },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (showOnlyFavorites) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Preferiti (${favoriteGameIds.size})") },
+                        modifier = Modifier.testTag("filter_favorites_chip")
                     )
                 }
                 items(CognitivePillar.entries) { pillar ->
@@ -295,7 +372,7 @@ fun GymCatalogScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Extra Bonus • Anteprima Premium",
+                        text = "Extra Bonus & Vita Quotidiana",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -311,6 +388,8 @@ fun GymCatalogScreen(
                     accent = accent,
                     borderWidth = style.cardBorderWidth,
                     isBonusSpotlight = true,
+                    isFavorite = game.id in favoritesSet,
+                    onToggleFavorite = { onToggleFavorite(game.id) },
                     onClick = { selectedGameForSheet = game }
                 )
             }
@@ -338,6 +417,8 @@ fun GymCatalogScreen(
                             accent = pillarColor(game.pillar),
                             borderWidth = style.cardBorderWidth,
                             isBonusSpotlight = false,
+                            isFavorite = game.id in favoritesSet,
+                            onToggleFavorite = { onToggleFavorite(game.id) },
                             onClick = { selectedGameForSheet = game },
                             modifier = Modifier.weight(1f)
                         )
@@ -352,31 +433,60 @@ fun GymCatalogScreen(
         item { Spacer(Modifier.height(14.dp)) }
     }
 
-    // Launch & Level Selector Sheet
+    // Feature #2: Rich Pre-Game Detail Sheet (Personal Best, Mini Trend Sparkline, Level Selector & Penalty-Free Practice Mode)
     val game = selectedGameForSheet
     if (game != null) {
         val unlocked = profile.unlockedLevelFor(game.id)
         var chosenLevel by remember(game.id) { mutableFloatStateOf(unlocked.toFloat()) }
         var localZen by remember(game.id) { mutableStateOf(profile.zenFlowMode && game.supportsZenMode) }
         val accent = pillarColor(game.pillar)
+        val isFav = game.id in favoritesSet
+        val gameHistory = remember(sessions, game.id) {
+            sessions.filter { it.gameId == game.id }
+        }
+        val personalBest = remember(gameHistory) { gameHistory.maxOfOrNull { it.score } ?: 0 }
+        val avgAcc = remember(gameHistory) {
+            if (gameHistory.isEmpty()) 0 else gameHistory.map { it.accuracyPercent }.average().toInt()
+        }
+        val recentScoresAsc = remember(gameHistory) {
+            gameHistory.take(8).reversed().map { it.score }
+        }
 
         ModalBottomSheet(onDismissRequest = { selectedGameForSheet = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = accent.copy(alpha = 0.16f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${game.pillar.titleIt.uppercase()} • ${game.neuroTag}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = accent.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "${game.pillar.titleIt.uppercase()} • ${game.neuroTag}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onToggleFavorite(game.id) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sheet_favorite_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = if (isFav) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
+                            tint = if (isFav) pillars.logic else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Text(
@@ -389,6 +499,33 @@ fun GymCatalogScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                // Per-Game Personal Stats + Mini Trend Chart
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PreGameStatPill("Record", if (personalBest > 0) "$personalBest pt" else "—", accent, Modifier.weight(1f))
+                    PreGameStatPill("Media Acc.", if (gameHistory.isNotEmpty()) "$avgAcc%" else "—", accent, Modifier.weight(1f))
+                    PreGameStatPill("Partite", "${gameHistory.size}", accent, Modifier.weight(1f))
+                }
+
+                if (recentScoresAsc.size >= 2) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Trend ultime ${recentScoresAsc.size} partite",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            GameMiniTrendSparkline(scores = recentScoresAsc, accent = accent)
+                        }
+                    }
+                }
 
                 // Level slider (1..100, highlights unlocked progression)
                 Column {
@@ -450,7 +587,7 @@ fun GymCatalogScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(52.dp)
                         .testTag("launch_selected_game_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -458,24 +595,69 @@ fun GymCatalogScreen(
                     Text("Avvia Allenamento", style = MaterialTheme.typography.labelLarge)
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        val lv = chosenLevel.roundToInt()
-                        selectedGameForSheet = null
-                        onShareDuelChallenge(game.id, lv)
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sfida un Amico 1v1 (Stesso Seed)")
+                    OutlinedButton(
+                        onClick = {
+                            val lv = chosenLevel.roundToInt()
+                            selectedGameForSheet = null
+                            onLaunchPractice(game.id, lv)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("launch_practice_game_button")
+                    ) {
+                        Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Prova Pratica", maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val lv = chosenLevel.roundToInt()
+                            selectedGameForSheet = null
+                            onShareDuelChallenge(game.id, lv)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sfida 1v1", maxLines = 1)
+                    }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun PreGameStatPill(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -487,6 +669,8 @@ private fun GameCatalogCard(
     accent: Color,
     borderWidth: androidx.compose.ui.unit.Dp,
     isBonusSpotlight: Boolean,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -525,11 +709,26 @@ private fun GameCatalogCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Text(
-                    text = "Lv.$unlockedLevel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Lv.$unlockedLevel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("favorite_toggle_${game.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = if (isFavorite) "Rimuovi ${game.titleIt} dai preferiti" else "Aggiungi ${game.titleIt} ai preferiti",
+                            tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
             Text(

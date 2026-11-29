@@ -8,18 +8,23 @@ import com.example.data.model.DailyStat
 import com.example.data.model.GAMES_CATALOG
 import com.example.data.model.TrainingSession
 import com.example.data.model.UserProfile
+import com.example.engine.CalendarDayStatus
 import com.example.engine.CircuitGenerator
 import com.example.engine.CognitiveBalanceEngine
 import com.example.engine.EnergyCheckIn
 import com.example.engine.GuidedProgramType
+import com.example.engine.HabitAndAchievementsEngine
 import com.example.engine.Mulberry32
 import com.example.engine.PipeKind
+import com.example.engine.PracticalGamesEngine
+import com.example.engine.ReminderHelper
 import com.example.engine.SocialScenarioEngine
 import com.example.engine.WeeklyStoryEngine
 import com.example.engine.WeeklyTournamentEngine
 import com.example.ui.theme.GenerationalPreset
 import com.example.ui.theme.GlobalThemeState
 import com.example.ui.theme.ThemeMode
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -265,5 +270,93 @@ class AllenaMenteEngineTest {
         )
         val insight = CognitiveBalanceEngine.evaluate(profile, tiredSessions, null, today)
         assertTrue(insight.needsRecoveryBreak)
+    }
+
+    @Test
+    fun `ReminderHelper computes accurate initial delay for same-day and next-day schedules`() {
+        val morning = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 29, 8, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        // Same day 09:30 -> 90 minutes = 5_400_000 ms
+        val sameDayDelay = ReminderHelper.computeInitialDelayMs(9, 30, morning)
+        assertEquals(90L * 60L * 1000L, sameDayDelay)
+
+        // Past time 07:00 -> rolls to next day (23 hours)
+        val nextDayDelay = ReminderHelper.computeInitialDelayMs(7, 0, morning)
+        assertEquals(23L * 60L * 60L * 1000L, nextDayDelay)
+    }
+
+    @Test
+    fun `HabitAndAchievementsEngine evaluates weekly goal, monthly calendar, and 12 badges`() {
+        val refCal = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 26, 12, 0, 0) // Thursday
+        }
+        val dailyStats = listOf(
+            DailyStat(dateKey = "2026-11-23", sessionsCount = 2, logicCompleted = true, memoryCompleted = true, reflexCompleted = true, empathyCompleted = true),
+            DailyStat(dateKey = "2026-11-24", sessionsCount = 1, logicCompleted = true),
+            DailyStat(dateKey = "2026-11-26", sessionsCount = 1, empathyCompleted = true)
+        )
+        val weekly3 = HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, targetDays = 3, todayCalendar = refCal)
+        assertEquals(3, weekly3.activeDaysThisWeek)
+        assertTrue(weekly3.goalReached)
+
+        val weekly5 = HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, targetDays = 5, todayCalendar = refCal)
+        assertFalse(weekly5.goalReached)
+
+        val calendar = HabitAndAchievementsEngine.buildMonthlyCalendar(
+            dailyStats = dailyStats,
+            lastFreezeUsedDate = "2026-11-25",
+            referenceCalendar = refCal
+        )
+        assertEquals(0, calendar.cells.size % 7)
+        assertEquals(3, calendar.activeDaysCount)
+        assertEquals(1, calendar.perfectDaysCount)
+        assertTrue(calendar.cells.any { it.dateKey == "2026-11-23" && it.status == CalendarDayStatus.PERFECT })
+        assertTrue(calendar.cells.any { it.dateKey == "2026-11-25" && it.status == CalendarDayStatus.FREEZE })
+
+        val profile = UserProfile(bestStreak = 7, speedIndex = 780, unlockedLevels = mapOf("quick-math" to 5L))
+        val sessions = listOf(
+            TrainingSession(id = "1", gameId = "quick-math", pillar = CognitivePillar.LOGIC.name, accuracyPercent = 100, zenModeUsed = true),
+            TrainingSession(id = "2", gameId = "verbal-compass", pillar = CognitivePillar.MEMORY.name, accuracyPercent = 90, zenModeUsed = true),
+            TrainingSession(id = "3", gameId = "social-empathy-lab", pillar = CognitivePillar.EMPATHY.name, accuracyPercent = 95, zenModeUsed = true)
+        )
+        val badges = HabitAndAchievementsEngine.evaluateAchievements(profile, sessions, dailyStats, balanceIndex = 90)
+        assertEquals(12, badges.size)
+        assertTrue(badges.first { it.id == "first_spark" }.unlocked)
+        assertTrue(badges.first { it.id == "four_rings_day" }.unlocked)
+        assertTrue(badges.first { it.id == "week_streak" }.unlocked)
+        assertTrue(badges.first { it.id == "accuracy_100" }.unlocked)
+        assertTrue(badges.first { it.id == "zen_mind" }.unlocked)
+        assertTrue(badges.first { it.id == "level_5" }.unlocked)
+        assertTrue(badges.first { it.id == "speed_750" }.unlocked)
+        assertTrue(badges.first { it.id == "harmony_85" }.unlocked)
+    }
+
+    @Test
+    fun `PracticalGamesEngine generates deterministic Calcolo Lampo and Bussola Lessicale rounds`() {
+        assertEquals(21, GAMES_CATALOG.size)
+        assertTrue(GAMES_CATALOG.any { it.id == "quick-math" })
+        assertTrue(GAMES_CATALOG.any { it.id == "verbal-compass" })
+
+        val mathA = PracticalGamesEngine.generateQuickMathRound(level = 4, seed = 999, roundCount = 6)
+        val mathB = PracticalGamesEngine.generateQuickMathRound(level = 4, seed = 999, roundCount = 6)
+        assertEquals(6, mathA.size)
+        assertEquals(mathA, mathB)
+        mathA.forEach { q ->
+            assertTrue(q.options.size >= 3)
+            assertTrue(q.correctIndex in q.options.indices)
+            assertTrue(q.explanationIt.isNotBlank())
+        }
+
+        val verbalA = PracticalGamesEngine.generateVerbalRound(level = 2, seed = 777, roundCount = 5)
+        val verbalB = PracticalGamesEngine.generateVerbalRound(level = 2, seed = 777, roundCount = 5)
+        assertEquals(5, verbalA.size)
+        assertEquals(verbalA, verbalB)
+        verbalA.forEach { ch ->
+            assertEquals(4, ch.options.size)
+            assertTrue(ch.correctIndex in 0 until 4)
+            assertTrue(ch.tipIt.isNotBlank())
+        }
     }
 }

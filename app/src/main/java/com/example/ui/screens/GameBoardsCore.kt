@@ -67,6 +67,8 @@ fun GameBoardDispatcher(
         "neural-circuit" -> NeuralCircuitBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "perspective-compass" -> PerspectiveCompassBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "social-empathy-lab" -> SocialEmpathyBoard(level, seed, soundEnabled, nightCalm, onCompleted)
+        "quick-math" -> QuickMathBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
+        "verbal-compass" -> VerbalCompassBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
         "emotional-resonance" -> ExpressiveFaceGameBoard(level, seed, eyesOnlyMode = false, zenMode, soundEnabled, nightCalm, onCompleted)
         "mind-eyes" -> ExpressiveFaceGameBoard(level, seed, eyesOnlyMode = true, zenMode, soundEnabled, nightCalm, onCompleted)
         "raven-matrix" -> RavenMatrixBoard(level, seed, soundEnabled, nightCalm, onCompleted)

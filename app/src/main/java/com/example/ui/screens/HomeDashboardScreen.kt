@@ -71,6 +71,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.gameById
 import com.example.engine.CognitiveBalanceInsight
 import com.example.engine.EnergyCheckIn
+import com.example.engine.WeeklyGoalProgress
+import com.example.ui.components.WeeklyGoalBarCard
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 
@@ -83,6 +85,8 @@ fun HomeDashboardScreen(
     pendingDuel: DuelChallenge?,
     balanceInsight: CognitiveBalanceInsight,
     energyCheckIn: EnergyCheckIn,
+    weeklyGoalProgress: WeeklyGoalProgress,
+    onSelectWeeklyGoalTarget: (Int) -> Unit,
     onSelectEnergyCheckIn: (EnergyCheckIn) -> Unit,
     onStartDailyCircuit: () -> Unit,
     onLaunchGame: (gameId: String) -> Unit,
@@ -461,6 +465,12 @@ fun HomeDashboardScreen(
                     }
                 }
             }
+
+            // Feature #3: Flexible Weekly Goal Bar (3 / 5 / 7 days)
+            WeeklyGoalBarCard(
+                progress = weeklyGoalProgress,
+                onSelectTargetDays = onSelectWeeklyGoalTarget
+            )
 
             // Idea #3: Smart Cognitive Balance & Anti-Fatigue Recovery Card
             Surface(

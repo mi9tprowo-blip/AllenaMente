@@ -22,6 +22,7 @@ object SoundSynthEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun playTap(enabled: Boolean, nightCalm: Boolean) {
+        HapticsHelper.playTap()
         if (!enabled) return
         playSequence(
             notes = listOf(ToneNote(520.0, 45, 0.22)),
@@ -30,6 +31,7 @@ object SoundSynthEngine {
     }
 
     fun playCorrect(enabled: Boolean, nightCalm: Boolean) {
+        HapticsHelper.playCorrect()
         if (!enabled) return
         playSequence(
             notes = listOf(
@@ -41,6 +43,7 @@ object SoundSynthEngine {
     }
 
     fun playError(enabled: Boolean, nightCalm: Boolean) {
+        HapticsHelper.playError()
         if (!enabled) return
         playSequence(
             notes = listOf(
@@ -52,6 +55,7 @@ object SoundSynthEngine {
     }
 
     fun playMascotSignature(mascot: MascotType, enabled: Boolean, nightCalm: Boolean) {
+        HapticsHelper.playCelebration()
         if (!enabled) return
         val notes = when (mascot) {
             // Panda Zen: calm pentatonic bell

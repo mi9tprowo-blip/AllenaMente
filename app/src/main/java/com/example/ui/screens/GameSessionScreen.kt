@@ -77,6 +77,7 @@ fun GameSessionScreen(
     sessionResult: SessionResult?,
     onCompleteGame: (SessionResult) -> Unit,
     onAdvanceCircuit: () -> Unit,
+    onStartOfficialAfterPractice: () -> Unit = {},
     onReplayWithSeed: (newSeed: Int) -> Unit,
     onExit: () -> Unit
 ) {
@@ -158,7 +159,11 @@ fun GameSessionScreen(
                     Text(
                         text = buildString {
                             append("Lv.${launch.level}")
-                            if (launch.dailyCircuitStage != null) append(" • Circuito ${launch.dailyCircuitStage + 1}/${launch.dailyCircuitTotalStages}")
+                            if (launch.isPracticeMode) append(" • Modalità Pratica")
+                            if (launch.dailyCircuitStage != null) {
+                                val lbl = launch.customCircuitLabel ?: "Circuito"
+                                append(" • $lbl ${launch.dailyCircuitStage + 1}/${launch.dailyCircuitTotalStages}")
+                            }
                             if (launch.tournamentSpec != null) append(" • Torneo ${launch.tournamentSpec.weekKey}")
                             if (launch.isMicroSpark) append(" • Micro-Scintilla 60s")
                             if (launch.duelChallenge != null) append(" • Duello 1v1")
@@ -168,7 +173,19 @@ fun GameSessionScreen(
                     )
                 }
 
-                if (launch.zenMode) {
+                if (launch.isPracticeMode) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer
+                    ) {
+                        Text(
+                            text = "Pratica",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                } else if (launch.zenMode) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer
@@ -215,7 +232,14 @@ fun GameSessionScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
-                            if (launch.zenMode) {
+                            if (launch.isPracticeMode) {
+                                Text(
+                                    text = "Modalità Pratica senza penalità: prova liberamente la meccanica senza modificare punteggi o statistiche.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    textAlign = TextAlign.Center
+                                )
+                            } else if (launch.zenMode) {
                                 Text(
                                     text = "Modalità Flusso Zen attiva: nessun timer, concentrati sul ragionamento.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -260,7 +284,7 @@ fun GameSessionScreen(
                             }
                             Button(
                                 onClick = {
-                                    if (launch.zenMode) {
+                                    if (launch.zenMode || launch.isPracticeMode) {
                                         playStartMs = System.currentTimeMillis()
                                         phase = "playing"
                                     } else {
@@ -273,7 +297,14 @@ fun GameSessionScreen(
                                     .height(54.dp)
                                     .testTag("game_begin_button")
                             ) {
-                                Text(if (launch.zenMode) "Inizia in Flusso Zen" else "Pronto! (3-2-1)", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = when {
+                                        launch.isPracticeMode -> "Avvia Prova Guidata"
+                                        launch.zenMode -> "Inizia in Flusso Zen"
+                                        else -> "Pronto! (3-2-1)"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                     }
@@ -324,11 +355,25 @@ fun GameSessionScreen(
                 "result" -> {
                     val res = sessionResult
                     if (res != null) {
+                        val isNewPersonalBest = !launch.isPracticeMode &&
+                            launch.previousBestScore > 0 &&
+                            res.score > launch.previousBestScore
+                        val deltaVsAvgPct = if (!launch.isPracticeMode && launch.previousAvgScore > 0) {
+                            ((res.score - launch.previousAvgScore) * 100) / launch.previousAvgScore
+                        } else {
+                            null
+                        }
+
                         Card(
                             shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("session_result_card")
                         ) {
                             Column(
                                 modifier = Modifier.padding(22.dp),
@@ -338,10 +383,44 @@ fun GameSessionScreen(
                                 Icon(
                                     Icons.Rounded.EmojiEvents,
                                     contentDescription = null,
-                                    tint = pillars.logic,
+                                    tint = if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(48.dp)
                                 )
-                                Text("Sessione Completata!", style = MaterialTheme.typography.headlineMedium)
+                                Text(
+                                    text = if (launch.isPracticeMode) "Prova Completata!" else "Sessione Completata!",
+                                    style = MaterialTheme.typography.headlineMedium
+                                )
+
+                                if (launch.isPracticeMode) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer
+                                    ) {
+                                        Text(
+                                            text = "Modalità Pratica • Nessun impatto sulle statistiche",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+
+                                if (isNewPersonalBest) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = pillars.logic.copy(alpha = 0.18f),
+                                        modifier = Modifier.testTag("new_personal_record_badge")
+                                    ) {
+                                        Text(
+                                            text = "Nuovo Record Personale! (prec. ${launch.previousBestScore} pt)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = pillars.logic,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
                                 if (res.unlockedNextLevel) {
                                     Surface(shape = RoundedCornerShape(10.dp), color = pillars.success.copy(alpha = 0.18f)) {
                                         Text(
@@ -357,6 +436,29 @@ fun GameSessionScreen(
                                     ResultStatPill("Punteggio", "${res.score} pt", Modifier.weight(1f))
                                     ResultStatPill("Accuratezza", "${res.accuracyPercent}%", Modifier.weight(1f))
                                     ResultStatPill("Reazione", "${res.avgReactionMs}ms", Modifier.weight(1f))
+                                }
+
+                                if (deltaVsAvgPct != null) {
+                                    val deltaText = when {
+                                        deltaVsAvgPct > 0 -> "+$deltaVsAvgPct% rispetto alla tua media su questo gioco (${launch.previousAvgScore} pt)"
+                                        deltaVsAvgPct < 0 -> "$deltaVsAvgPct% rispetto alla tua media (${launch.previousAvgScore} pt) — ottimo allenamento!"
+                                        else -> "Perfettamente in linea con la tua media (${launch.previousAvgScore} pt)"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("session_delta_avg_pill")
+                                    ) {
+                                        Text(
+                                            text = deltaText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
 
                                 // 1v1 Duel Split Comparison (Tu vs Amico)
@@ -392,57 +494,78 @@ fun GameSessionScreen(
                                     }
                                 }
 
-                                if (launch.dailyCircuitStage != null && launch.dailyCircuitStage + 1 < launch.dailyCircuitTotalStages) {
+                                if (launch.isPracticeMode) {
                                     Button(
-                                        onClick = onAdvanceCircuit,
+                                        onClick = onStartOfficialAfterPractice,
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(52.dp)
+                                            .testTag("start_official_after_practice_button")
                                     ) {
-                                        Text("Prossimo Pilastro (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})")
+                                        Text("Pronto! Inizia Partita Ufficiale")
                                     }
-                                } else {
-                                    Button(
+                                    OutlinedButton(
                                         onClick = onExit,
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        modifier = Modifier.fillMaxWidth().height(48.dp)
                                     ) {
-                                        Text("Torna alla Dashboard")
+                                        Text("Torna alla Palestra")
                                     }
-                                }
+                                } else {
+                                    if (launch.dailyCircuitStage != null && launch.dailyCircuitStage + 1 < launch.dailyCircuitTotalStages) {
+                                        Button(
+                                            onClick = onAdvanceCircuit,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        ) {
+                                            val nextLabel = launch.customCircuitLabel ?: "Prossimo Pilastro"
+                                            Text("$nextLabel (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})")
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = onExit,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        ) {
+                                            Text("Torna alla Dashboard")
+                                        }
+                                    }
 
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    OutlinedButton(
-                                        onClick = { onReplayWithSeed(launch.seed + 101) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f).height(48.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Nuovo Schema")
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val msg = DuelLinkCodec.buildShareMessage(
-                                                gameId = res.gameId,
-                                                level = res.level,
-                                                seed = launch.seed,
-                                                challengerName = profile.displayName,
-                                                score = res.score,
-                                                reactionMs = res.avgReactionMs,
-                                                accuracy = res.accuracyPercent
-                                            )
-                                            val send = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, msg)
-                                            }
-                                            context.startActivity(Intent.createChooser(send, "Sfida 1v1 AllenaMente"))
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f).height(48.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Sfida 1v1")
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OutlinedButton(
+                                            onClick = { onReplayWithSeed(launch.seed + 101) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Nuovo Schema")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val msg = DuelLinkCodec.buildShareMessage(
+                                                    gameId = res.gameId,
+                                                    level = res.level,
+                                                    seed = launch.seed,
+                                                    challengerName = profile.displayName,
+                                                    score = res.score,
+                                                    reactionMs = res.avgReactionMs,
+                                                    accuracy = res.accuracyPercent
+                                                )
+                                                val send = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, msg)
+                                                }
+                                                context.startActivity(Intent.createChooser(send, "Sfida 1v1 AllenaMente"))
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Sfida 1v1")
+                                        }
                                     }
                                 }
                             }

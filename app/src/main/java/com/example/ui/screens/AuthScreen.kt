@@ -236,7 +236,7 @@ fun AuthScreen(
                     AuthFeatureRow(
                         icon = Icons.Rounded.CloudDone,
                         title = "Sync Cloud + Cache Offline",
-                        subtitle = "I tuoi 19 giochi, livelli e streak restano al sicuro anche cambiando telefono."
+                        subtitle = "I tuoi 21 giochi, livelli e streak restano al sicuro anche cambiando telefono."
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.AutoAwesome,
