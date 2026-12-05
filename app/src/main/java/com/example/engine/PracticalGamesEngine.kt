@@ -3,8 +3,9 @@ package com.example.engine
 import kotlin.math.abs
 
 /**
- * Feature #5: Practical Everyday Brain Games ("Calcolo Lampo" & "Bussola Lessicale").
+ * Practical Everyday Brain Games ("Calcolo Lampo" & "Bussola Lessicale").
  * Pure deterministic procedural engines backed by Mulberry32.
+ * Expanded to 42 curated Italian verbal agility items with difficulty tiering.
  */
 data class QuickMathQuestion(
     val categoryIt: String,
@@ -20,7 +21,8 @@ data class VerbalChallenge(
     val focusWordIt: String,
     val options: List<String>,
     val correctIndex: Int,
-    val tipIt: String
+    val tipIt: String,
+    val advancedTier: Boolean = false
 )
 
 object PracticalGamesEngine {
@@ -132,8 +134,9 @@ object PracticalGamesEngine {
         return picked.toList()
     }
 
-    // Curated Italian Verbal Agility Bank (Synonyms, Odd-One-Out, Analogies)
+    // 42 Curated Italian Verbal Agility Bank (14 Synonyms + 14 Odd-One-Out + 14 Analogies)
     private val verbalBank: List<VerbalChallenge> = listOf(
+        // --- SINONIMI PRECISI (14) ---
         VerbalChallenge(
             categoryIt = "Sinonimo Preciso",
             promptIt = "Quale parola è il sinonimo più preciso di:",
@@ -175,6 +178,85 @@ object PracticalGamesEngine {
             tipIt = "Tenacia significa costanza e perseveranza davanti agli ostacoli."
         ),
         VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "SOBRIO",
+            options = listOf("Misurato", "Eccessivo", "Chiassoso", "Sfarzoso"),
+            correctIndex = 0,
+            tipIt = "Sobrio indica equilibrio, misura ed essenzialità."
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "CONCISO",
+            options = listOf("Sintetico", "Prolisso", "Vago", "Ripetitivo"),
+            correctIndex = 0,
+            tipIt = "Un discorso conciso esprime l'essenziale in poche parole chiare."
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "DUTTILE",
+            options = listOf("Flessibile", "Fragile", "Inflessibile", "Statico"),
+            correctIndex = 0,
+            tipIt = "Duttile indica capacità di adattarsi e modellarsi con facilità."
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "IMPARZIALE",
+            options = listOf("Equo", "Di parte", "Severo", "Indifferente"),
+            correctIndex = 0,
+            tipIt = "Chi è imparziale giudica con equità, senza favoritismi."
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "LUNGIMIRANTE",
+            options = listOf("Previdente", "Impulsivo", "Miope", "Affrettato"),
+            correctIndex = 0,
+            tipIt = "Lungimirante significa guardare lontano e anticipare gli effetti futuri.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "ELOQUENTE",
+            options = listOf("Espressivo", "Esitante", "Sbrigativo", "Taciturno"),
+            correctIndex = 0,
+            tipIt = "Eloquente descrive chi parla o comunica con forza, chiarezza ed espressività.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "METICOLOSO",
+            options = listOf("Scrupoloso", "Sbrigativo", "Approssimativo", "Distaccato"),
+            correctIndex = 0,
+            tipIt = "Meticoloso indica cura scrupolosa per ogni minimo particolare.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "EQUANIME",
+            options = listOf("Sereno", "Agitato", "Rancoroso", "Inquieto"),
+            correctIndex = 0,
+            tipIt = "Equanime indica padronanza di sé e serenità anche nelle situazioni difficili.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Sinonimo Preciso",
+            promptIt = "Quale parola è il sinonimo più preciso di:",
+            focusWordIt = "PERENTORIO",
+            options = listOf("Categorico", "Dubbioso", "Facoltativo", "Morbido"),
+            correctIndex = 0,
+            tipIt = "Perentorio significa categorico, definitivo e non negoziabile.",
+            advancedTier = true
+        ),
+
+        // --- TROVA L'INTRUSO (14) ---
+        VerbalChallenge(
             categoryIt = "Trova l'Intruso",
             promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
             focusWordIt = "SCARTO SEMANTICO",
@@ -206,6 +288,93 @@ object PracticalGamesEngine {
             correctIndex = 3,
             tipIt = "Quercia, cipresso e betulla sono alberi; il granito è una roccia."
         ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Violino", "Violoncello", "Viola", "Flauto"),
+            correctIndex = 3,
+            tipIt = "Violino, violoncello e viola sono strumenti ad arco; il flauto è a fiato."
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Mercurio", "Venere", "Marte", "Sirio"),
+            correctIndex = 3,
+            tipIt = "Mercurio, Venere e Marte sono pianeti; Sirio è una stella."
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Acquerello", "Affresco", "Tempera", "Scultura"),
+            correctIndex = 3,
+            tipIt = "Acquerello, affresco e tempera sono tecniche pittoriche; la scultura è arte plastica tridimensionale."
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Timo", "Rosmarino", "Salvia", "Zenzero"),
+            correctIndex = 3,
+            tipIt = "Timo, rosmarino e salvia sono erbe aromatiche a foglia; lo zenzero è una radice (rizoma)."
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Metafora", "Similitudine", "Iperbole", "Sillogismo"),
+            correctIndex = 3,
+            tipIt = "Metafora, similitudine e iperbole sono figure retoriche; il sillogismo è una forma di ragionamento logico.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Tundra", "Savana", "Taiga", "Faglia"),
+            correctIndex = 3,
+            tipIt = "Tundra, savana e taiga sono biomi terrestri; la faglia è una frattura geologica.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Barocco", "Gotico", "Rinascimento", "Esametro"),
+            correctIndex = 3,
+            tipIt = "Barocco, Gotico e Rinascimento sono stili artistici/architettonici; l'esametro è un verso poetico.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Deduzione", "Induzione", "Abduzione", "Allitterazione"),
+            correctIndex = 3,
+            tipIt = "Deduzione, induzione e abduzione sono inferenze logiche; l'allitterazione è una figura sonora.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Sinapsi", "Assone", "Dendrite", "Alveolo"),
+            correctIndex = 3,
+            tipIt = "Sinapsi, assone e dendrite appartengono ai neuroni; l'alveolo appartiene ai polmoni.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Trova l'Intruso",
+            promptIt = "Individua la parola che NON appartiene allo stesso campo semantico:",
+            focusWordIt = "SCARTO SEMANTICO",
+            options = listOf("Grecale", "Maestrale", "Scirocco", "Marea"),
+            correctIndex = 3,
+            tipIt = "Grecale, Maestrale e Scirocco sono venti del Mediterraneo; la marea è un moto del mare."
+        ),
+
+        // --- ANALOGIE VERBALI (14) ---
         VerbalChallenge(
             categoryIt = "Analogia Verbale",
             promptIt = "Completa l'analogia logica:",
@@ -239,18 +408,101 @@ object PracticalGamesEngine {
             tipIt = "È una coppia di opposti: silenzio/rumore come quiete/frenesia."
         ),
         VerbalChallenge(
-            categoryIt = "Sinonimo Preciso",
-            promptIt = "Quale parola è il sinonimo più preciso di:",
-            focusWordIt = "SOBRIO",
-            options = listOf("Misurato", "Eccessivo", "Chiassoso", "Sfarzoso"),
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "SCALPELLO : SCULTORE = PENNELLO : ?",
+            options = listOf("Pittore", "Tela", "Museo", "Cornice"),
             correctIndex = 0,
-            tipIt = "Sobrio indica equilibrio, misura ed essenzialità."
+            tipIt = "Relazione strumento → artigiano: scalpello per lo scultore, pennello per il pittore."
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "PROLOGO : INIZIO = EPILOGO : ?",
+            options = listOf("Fine", "Trama", "Capitolo", "Indice"),
+            correctIndex = 0,
+            tipIt = "Il prologo introduce l'opera, l'epilogo ne segna la conclusione."
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "FARO : NAVE = SEMAFORO : ?",
+            options = listOf("Automobile", "Porto", "Asfalto", "Motore"),
+            correctIndex = 0,
+            tipIt = "Il faro guida e regola la rotta delle navi come il semaforo regola il transito delle auto."
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "CHIRURGO : BISTURI = DIRETTORE D'ORCHESTRA : ?",
+            options = listOf("Bacchetta", "Platea", "Sipario", "Biglietteria"),
+            correctIndex = 0,
+            tipIt = "Relazione professionista → strumento di precisione caratteristico."
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "SEME : RACCOLTO = CAUSA : ?",
+            options = listOf("Effetto", "Terreno", "Pioggia", "Stagione"),
+            correctIndex = 0,
+            tipIt = "Il seme genera il raccolto così come la causa genera l'effetto."
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "ATLANTE : MAPPE = ANTOLOGIA : ?",
+            options = listOf("Brani", "Bussola", "Pianeti", "Numeri"),
+            correctIndex = 0,
+            tipIt = "L'atlante raccoglie mappe, l'antologia raccoglie testi o brani scelti.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "IPOTESI : ESPERIMENTO = BOZZA : ?",
+            options = listOf("Revisione", "Conclusione", "Copertina", "Archivio"),
+            correctIndex = 0,
+            tipIt = "L'ipotesi si verifica con l'esperimento così come la bozza si affina con la revisione.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "CATALIZZATORE : REAZIONE = STIMOLO : ?",
+            options = listOf("Risposta", "Ostacolo", "Pausa", "Silenzio"),
+            correctIndex = 0,
+            tipIt = "Il catalizzatore accelera una reazione così come lo stimolo innesca una risposta.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "PRISMA : LUCE = FILTRO : ?",
+            options = listOf("Liquido", "Ombra", "Specchio", "Suono"),
+            correctIndex = 0,
+            tipIt = "Il prisma separa le componenti della luce, il filtro separa le impurità di un liquido.",
+            advancedTier = true
+        ),
+        VerbalChallenge(
+            categoryIt = "Analogia Verbale",
+            promptIt = "Completa l'analogia logica:",
+            focusWordIt = "MEMORIA : OBLIO = ATTENZIONE : ?",
+            options = listOf("Distrazione", "Calma", "Concentrazione", "Curiosità"),
+            correctIndex = 0,
+            tipIt = "Coppia di opposti cognitivi: memoria/oblio come attenzione/distrazione."
         )
     )
 
+    val totalVerbalBankSize: Int get() = verbalBank.size
+
     fun generateVerbalRound(level: Int, seed: Int, roundCount: Int = 5): List<VerbalChallenge> {
         val rng = Mulberry32(seed xor (level * 6133))
-        val selected = rng.shuffled(verbalBank).take(roundCount.coerceIn(1, verbalBank.size))
+        val pool = if (level <= 3) {
+            verbalBank.filter { !it.advancedTier }
+        } else {
+            verbalBank
+        }
+        val selected = rng.shuffled(pool).take(roundCount.coerceIn(1, pool.size))
         return selected.map { ch ->
             val indexed = ch.options.mapIndexed { idx, txt -> idx to txt }
             val reordered = rng.shuffled(indexed)

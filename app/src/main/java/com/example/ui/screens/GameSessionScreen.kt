@@ -2,7 +2,18 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,11 +70,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.SessionResult
 import com.example.data.model.UserProfile
 import com.example.data.model.gameById
+import com.example.engine.AchievementBadge
 import com.example.engine.DuelLinkCodec
 import com.example.engine.FocusSoundscape
 import com.example.engine.FocusSoundscapeEngine
 import com.example.engine.SoundSynthEngine
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.ui.components.AmbientAuraBackdrop
+import com.example.ui.components.AnimatedCounterText
 import com.example.ui.components.CelebrationParticlesCanvas
+import com.example.ui.components.NewlyUnlockedBadgesBanner
+import com.example.ui.components.ShimmerPrimaryButton
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import com.example.viewmodel.ActiveGameLaunch
@@ -75,6 +96,8 @@ fun GameSessionScreen(
     launch: ActiveGameLaunch,
     profile: UserProfile,
     sessionResult: SessionResult?,
+    newlyUnlockedBadges: List<AchievementBadge> = emptyList(),
+    isCloudSynced: Boolean = true,
     onCompleteGame: (SessionResult) -> Unit,
     onAdvanceCircuit: () -> Unit,
     onStartOfficialAfterPractice: () -> Unit = {},
@@ -87,6 +110,7 @@ fun GameSessionScreen(
     val game = remember(launch.gameId) { gameById(launch.gameId) }
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
+    val adaptive = LocalAdaptiveLayout.current
     val nightCalm = style.nightCalmAudio
     val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
 
@@ -133,12 +157,16 @@ fun GameSessionScreen(
             .safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
+        AmbientAuraBackdrop()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
+                .widthIn(max = adaptive.gameBoardMaxWidth)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = if (adaptive.isTabletOrFoldable) 24.dp else 18.dp,
+                    vertical = 12.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Top HUD bar
@@ -204,7 +232,18 @@ fun GameSessionScreen(
                 }
             }
 
-            when (phase) {
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = {
+                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)))
+                        .togetherWith(
+                            fadeOut(tween(180)) + scaleOut(targetScale = 1.03f, animationSpec = tween(180))
+                        )
+                },
+                label = "game_session_phase_transition"
+            ) { activePhase ->
+            when (activePhase) {
                 "tutorial" -> {
                     Card(
                         shape = MaterialTheme.shapes.large,
@@ -282,7 +321,7 @@ fun GameSessionScreen(
                                     }
                                 }
                             }
-                            Button(
+                            ShimmerPrimaryButton(
                                 onClick = {
                                     if (launch.zenMode || launch.isPracticeMode) {
                                         playStartMs = System.currentTimeMillis()
@@ -311,17 +350,44 @@ fun GameSessionScreen(
                 }
 
                 "countdown" -> {
+                    val primaryAccent = MaterialTheme.colorScheme.primary
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(300.dp),
+                            .height(320.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "$countdown",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Canvas(modifier = Modifier.size(180.dp)) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(primaryAccent.copy(alpha = 0.22f), Color.Transparent)
+                                ),
+                                radius = size.minDimension * 0.55f
+                            )
+                            drawCircle(
+                                color = primaryAccent.copy(alpha = 0.35f),
+                                radius = size.minDimension * 0.42f,
+                                style = Stroke(width = 4.dp.toPx())
+                            )
+                        }
+                        AnimatedContent(
+                            targetState = countdown,
+                            transitionSpec = {
+                                (scaleIn(
+                                    initialScale = 0.55f,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                                ) + fadeIn(tween(180)))
+                                    .togetherWith(scaleOut(targetScale = 1.45f, animationSpec = tween(180)) + fadeOut(tween(150)))
+                            },
+                            label = "countdown_pop"
+                        ) { tick ->
+                            Text(
+                                text = "$tick",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
@@ -380,12 +446,27 @@ fun GameSessionScreen(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    Icons.Rounded.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(48.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(
+                                                    (if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary).copy(alpha = 0.24f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.EmojiEvents,
+                                        contentDescription = null,
+                                        tint = if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(46.dp)
+                                    )
+                                }
                                 Text(
                                     text = if (launch.isPracticeMode) "Prova Completata!" else "Sessione Completata!",
                                     style = MaterialTheme.typography.headlineMedium
@@ -433,9 +514,16 @@ fun GameSessionScreen(
                                 }
 
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ResultStatPill("Punteggio", "${res.score} pt", Modifier.weight(1f))
-                                    ResultStatPill("Accuratezza", "${res.accuracyPercent}%", Modifier.weight(1f))
-                                    ResultStatPill("Reazione", "${res.avgReactionMs}ms", Modifier.weight(1f))
+                                    AnimatedResultStatPill("Punteggio", res.score, " pt", Modifier.weight(1f))
+                                    AnimatedResultStatPill("Accuratezza", res.accuracyPercent, "%", Modifier.weight(1f))
+                                    AnimatedResultStatPill("Reazione", res.avgReactionMs, "ms", Modifier.weight(1f))
+                                }
+
+                                if (newlyUnlockedBadges.isNotEmpty() && !launch.isPracticeMode) {
+                                    NewlyUnlockedBadgesBanner(
+                                        badges = newlyUnlockedBadges,
+                                        isCloudSynced = isCloudSynced
+                                    )
                                 }
 
                                 if (deltaVsAvgPct != null) {
@@ -573,6 +661,7 @@ fun GameSessionScreen(
                     }
                 }
             }
+            }
         }
 
         if (celebrationTick > 0) {
@@ -582,17 +671,29 @@ fun GameSessionScreen(
 }
 
 @Composable
-private fun ResultStatPill(label: String, value: String, modifier: Modifier = Modifier) {
+private fun AnimatedResultStatPill(
+    label: String,
+    numericValue: Int,
+    suffix: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            AnimatedCounterText(
+                targetValue = numericValue,
+                suffix = suffix,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

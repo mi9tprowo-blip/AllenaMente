@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -58,14 +61,19 @@ import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.gameById
 import androidx.compose.material.icons.rounded.AutoStories
+import com.example.engine.AchievementBadge
 import com.example.engine.EditorialCardExporter
 import com.example.engine.HabitAndAchievementsEngine
 import com.example.engine.WeeklyStoryEngine
-import com.example.ui.components.AchievementsShowcaseCard
+import com.example.ui.components.AmbientAuraBackdrop
+import com.example.ui.components.AnimatedCounterText
 import com.example.ui.components.CognitiveRadarChart
 import com.example.ui.components.MonthlyHabitCalendarCard
 import com.example.ui.components.PerformanceTimelineChart
+import com.example.ui.components.ProfileBadgesSection
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.WeeklyGoalBarCard
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 
@@ -74,6 +82,8 @@ fun ResultsDashboardScreen(
     profile: UserProfile,
     sessions: List<TrainingSession>,
     dailyStats: List<DailyStat>,
+    badges: List<AchievementBadge>,
+    isCloudSynced: Boolean = true,
     balanceIndex: Int,
     weeklyGoalTarget: Int,
     onSelectWeeklyGoalTarget: (Int) -> Unit,
@@ -86,7 +96,8 @@ fun ResultsDashboardScreen(
     val context = LocalContext.current
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
-    var showDeepDive by remember { mutableStateOf(false) }
+    val adaptive = LocalAdaptiveLayout.current
+    var showDeepDive by remember(adaptive.useTwoPaneLayout) { mutableStateOf(adaptive.useTwoPaneLayout) }
 
     val avgAccuracy = remember(sessions) {
         if (sessions.isEmpty()) 0 else sessions.map { it.accuracyPercent }.average().toInt()
@@ -100,16 +111,9 @@ fun ResultsDashboardScreen(
     val monthlyCalendar = remember(dailyStats, profile.lastFreezeUsedDate) {
         HabitAndAchievementsEngine.buildMonthlyCalendar(dailyStats, profile.lastFreezeUsedDate)
     }
-    val achievements = remember(profile, sessions, dailyStats, balanceIndex) {
-        HabitAndAchievementsEngine.evaluateAchievements(profile, sessions, dailyStats, balanceIndex)
-    }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
+    val headerBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Profilo Cognitivo Ludico",
@@ -122,37 +126,47 @@ fun ResultsDashboardScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
 
-        // Key Summary Metrics Row (Play-compliant Speed Index, zero medical/neural-age claims)
-        item {
+            // Key Summary Metrics Row (Play-compliant Speed Index, zero medical/neural-age claims)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MetricSummaryTile(
+                AnimatedMetricSummaryTile(
                     label = "Indice Velocità",
-                    value = "${profile.speedIndex} pt",
+                    numericValue = profile.speedIndex,
+                    suffix = " pt",
                     accent = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
-                MetricSummaryTile(
-                    label = "Accuratezza",
-                    value = if (sessions.isEmpty()) "—" else "$avgAccuracy%",
-                    accent = pillars.memory,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricSummaryTile(
+                if (sessions.isEmpty()) {
+                    MetricSummaryTile(
+                        label = "Accuratezza",
+                        value = "—",
+                        accent = pillars.memory,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    AnimatedMetricSummaryTile(
+                        label = "Accuratezza",
+                        numericValue = avgAccuracy,
+                        suffix = "%",
+                        accent = pillars.memory,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                AnimatedMetricSummaryTile(
                     label = "Record Serie",
-                    value = "${profile.bestStreak} gg",
+                    numericValue = profile.bestStreak,
+                    suffix = " gg",
                     accent = pillars.streakFlame,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
+    }
 
-        // REAL COACH AI CARD (Firebase AI Logic — gemini-3.8-flash)
-        item {
+    val coachAiCardBlock: @Composable () -> Unit = {
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -348,10 +362,10 @@ fun ResultsDashboardScreen(
                     }
                 }
             }
-        }
+    }
 
-        // Idea #7: Storia della Settimana (20-second readable narrative summary + PNG Share Card)
-        item {
+    // Idea #7: Storia della Settimana (20-second readable narrative summary + PNG Share Card)
+    val weeklyStoryCardBlock: @Composable () -> Unit = {
             Card(
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -432,26 +446,24 @@ fun ResultsDashboardScreen(
                     }
                 }
             }
-        }
+    }
 
-        // Feature #3: Flexible Weekly Goal + Monthly Habit Calendar + Achievements Showcase
-        item {
+    val habitsAndBadgesBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             WeeklyGoalBarCard(
                 progress = weeklyGoalProgress,
                 onSelectTargetDays = onSelectWeeklyGoalTarget
             )
-        }
-
-        item {
             MonthlyHabitCalendarCard(calendar = monthlyCalendar)
+            ProfileBadgesSection(
+                badges = badges,
+                isCloudSynced = isCloudSynced
+            )
         }
+    }
 
-        item {
-            AchievementsShowcaseCard(badges = achievements)
-        }
-
-        // Collapsible Deep Dive Panel: 4-Axis Radar + Timeline + Shareable Neural Card
-        item {
+    // Collapsible Deep Dive Panel: 4-Axis Radar + Timeline + Shareable Neural Card
+    val deepDiveCardBlock: @Composable () -> Unit = {
             Card(
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -540,19 +552,17 @@ fun ResultsDashboardScreen(
                     }
                 }
             }
-        }
+    }
 
-        // Recent Sessions History
-        item {
+    val recentSessionsBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "Ultime Sessioni (${sessions.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
-        }
 
-        if (sessions.isEmpty()) {
-            item {
+            if (sessions.isEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -571,47 +581,146 @@ fun ResultsDashboardScreen(
                         )
                     }
                 }
-            }
-        } else {
-            items(sessions.take(15), key = { it.id.ifBlank { "${it.gameId}_${it.score}_${it.dateKey}" } }) { s ->
-                val g = gameById(s.gameId)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            } else {
+                sessions.take(15).forEach { s ->
+                    val g = gameById(s.gameId)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${g.titleIt} • Lv.${s.level}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${s.dateKey} • ${s.accuracyPercent}% acc • ${s.avgReactionMs}ms${if (s.zenModeUsed) " • Zen" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Text(
-                                text = "${g.titleIt} • Lv.${s.level}",
+                                text = "${s.score} pt",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${s.dateKey} • ${s.accuracyPercent}% acc • ${s.avgReactionMs}ms${if (s.zenModeUsed) " • Zen" else ""}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Text(
-                            text = "${s.score} pt",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }
         }
+    }
 
-        item { Spacer(Modifier.height(14.dp)) }
+    if (adaptive.useTwoPaneLayout) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AmbientAuraBackdrop()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 1180.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
+                    .testTag("results_tablet_two_pane"),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                StaggeredEntrance(index = 0) { headerBlock() }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.08f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        StaggeredEntrance(index = 1) { coachAiCardBlock() }
+                        StaggeredEntrance(index = 2) { weeklyStoryCardBlock() }
+                        StaggeredEntrance(index = 3) { deepDiveCardBlock() }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        StaggeredEntrance(index = 1) { habitsAndBadgesBlock() }
+                        StaggeredEntrance(index = 2) { recentSessionsBlock() }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AmbientAuraBackdrop()
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp),
+                contentPadding = PaddingValues(
+                    horizontal = if (adaptive.isTabletOrFoldable) 24.dp else 18.dp,
+                    vertical = 14.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item { StaggeredEntrance(index = 0) { headerBlock() } }
+                item { StaggeredEntrance(index = 1) { coachAiCardBlock() } }
+                item { StaggeredEntrance(index = 2) { weeklyStoryCardBlock() } }
+                item { StaggeredEntrance(index = 3) { habitsAndBadgesBlock() } }
+                item { deepDiveCardBlock() }
+                item { recentSessionsBlock() }
+                item { Spacer(Modifier.height(14.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedMetricSummaryTile(
+    label: String,
+    numericValue: Int,
+    suffix: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AnimatedCounterText(
+                targetValue = numericValue,
+                suffix = suffix,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

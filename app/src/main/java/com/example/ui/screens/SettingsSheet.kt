@@ -68,17 +68,23 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import com.example.R
 import com.example.data.model.AppTheme
 import com.example.data.model.MascotType
 import com.example.data.model.UserProfile
+import com.example.engine.AchievementBadge
 import com.example.engine.FocusSoundscape
 import com.example.engine.ReminderHelper
 import com.example.engine.SoundSynthEngine
+import com.example.ui.components.ProfileBadgesSection
 import com.example.ui.theme.GenerationalPreset
 import com.example.ui.theme.ThemeMode
 
@@ -87,6 +93,8 @@ import com.example.ui.theme.ThemeMode
 fun SettingsBottomSheet(
     profile: UserProfile,
     userEmail: String?,
+    badges: List<AchievementBadge> = emptyList(),
+    isCloudSynced: Boolean = true,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     generationalPreset: GenerationalPreset,
@@ -112,15 +120,21 @@ fun SettingsBottomSheet(
 ) {
     val context = LocalContext.current
     var deleteConfirmStep by remember { mutableIntStateOf(0) } // 0=none, 1=step1, 2=step2 final
+    var showCustomTimePicker by remember { mutableStateOf(false) }
+    var notificationPermissionDenied by remember { mutableStateOf(false) }
+    var testNotificationFeedback by remember { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            notificationPermissionDenied = false
             onToggleReminder(true)
+            ReminderHelper.syncUserContext(context, profile.displayName, profile.currentStreak)
             ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
             ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
         } else {
+            notificationPermissionDenied = true
             onToggleReminder(false)
             ReminderHelper.cancelDailyReminder(context)
         }
@@ -135,49 +149,89 @@ fun SettingsBottomSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Impostazioni & Privacy",
+                text = "Profilo & Impostazioni",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // Google Account Cloud Sync Card
+            // Google Account Cloud Sync & Profile Summary Card
+            val unlockedBadgeCount = remember(badges) { badges.count { it.unlocked } }
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_summary_card")
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text(profile.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = userEmail ?: "Account Google connesso (Sync Cloud attivo)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(38.dp), tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text(profile.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = userEmail ?: "Account Google connesso (Sync Cloud attivo)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onSignOut,
+                            modifier = Modifier.testTag("settings_sign_out_button")
+                        ) {
+                            Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Esci")
                         }
                     }
-                    TextButton(
-                        onClick = onSignOut,
-                        modifier = Modifier.testTag("settings_sign_out_button")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Esci")
+                        ProfileMiniStatChip(
+                            label = "Serie",
+                            value = "${profile.currentStreak} gg",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileMiniStatChip(
+                            label = "Velocità",
+                            value = "${profile.speedIndex} pt",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileMiniStatChip(
+                            label = "Badge",
+                            value = "$unlockedBadgeCount/${badges.size}",
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
+
+            // Visual Badge System stored in Firestore
+            if (badges.isNotEmpty()) {
+                ProfileBadgesSection(
+                    badges = badges,
+                    isCloudSynced = isCloudSynced
+                )
+            }
+
+            HorizontalDivider()
 
             // Global Light / Dark / System Mode Manager
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,7 +410,9 @@ fun SettingsBottomSheet(
                 subtitle = "Notifica automatica alle %02d:%02d • salta se hai già giocato oggi".format(profile.reminderHour, profile.reminderMinute),
                 checked = profile.reminderEnabled,
                 onCheckedChange = { wantEnable ->
+                    testNotificationFeedback = null
                     if (!wantEnable) {
+                        notificationPermissionDenied = false
                         onToggleReminder(false)
                         ReminderHelper.cancelDailyReminder(context)
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -365,14 +421,18 @@ fun SettingsBottomSheet(
                             Manifest.permission.POST_NOTIFICATIONS
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasPerm) {
+                            notificationPermissionDenied = false
                             onToggleReminder(true)
+                            ReminderHelper.syncUserContext(context, profile.displayName, profile.currentStreak)
                             ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
                             ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
                         } else {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     } else {
+                        notificationPermissionDenied = false
                         onToggleReminder(true)
+                        ReminderHelper.syncUserContext(context, profile.displayName, profile.currentStreak)
                         ReminderHelper.scheduleDailyReminder(context, profile.reminderHour, profile.reminderMinute)
                         ReminderHelper.showReminderConfirmation(context, profile.reminderHour, profile.reminderMinute)
                     }
@@ -380,7 +440,52 @@ fun SettingsBottomSheet(
                 switchTag = "settings_reminder_toggle"
             )
 
+            if (notificationPermissionDenied) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reminder_permission_denied_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Permesso notifiche negato. Abilitalo dalle impostazioni di Android per ricevere i promemoria quotidiani.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { ReminderHelper.openSystemNotificationSettings(context) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_notification_settings_button")
+                        ) {
+                            Text("Apri Impostazioni Notifiche")
+                        }
+                    }
+                }
+            }
+
             if (profile.reminderEnabled) {
+                val isPresetSelected = ReminderHelper.PRESET_TIMES.any { (h, m) ->
+                    profile.reminderHour == h && profile.reminderMinute == m
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -398,6 +503,63 @@ fun SettingsBottomSheet(
                             modifier = Modifier.testTag("reminder_time_${h}_$m")
                         )
                     }
+                    FilterChip(
+                        selected = !isPresetSelected,
+                        onClick = { showCustomTimePicker = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                if (!isPresetSelected) {
+                                    "Orario: %02d:%02d".format(profile.reminderHour, profile.reminderMinute)
+                                } else {
+                                    "Altro orario"
+                                }
+                            )
+                        },
+                        modifier = Modifier.testTag("reminder_custom_time_chip")
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val sent = ReminderHelper.showTestDailyNotification(
+                            context = context,
+                            displayName = profile.displayName,
+                            currentStreak = profile.currentStreak
+                        )
+                        testNotificationFeedback = if (sent) {
+                            "Notifica di prova inviata!"
+                        } else {
+                            "Abilita il permesso notifiche nelle impostazioni di sistema."
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("reminder_test_notification_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Invia Notifica di Prova")
+                }
+
+                if (testNotificationFeedback != null) {
+                    Text(
+                        text = testNotificationFeedback!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 
@@ -515,6 +677,41 @@ fun SettingsBottomSheet(
             }
         )
     }
+
+    if (showCustomTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = profile.reminderHour.coerceIn(0, 23),
+            initialMinute = profile.reminderMinute.coerceIn(0, 59),
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showCustomTimePicker = false },
+            modifier = Modifier.testTag("reminder_custom_time_dialog"),
+            title = { Text("Scegli Orario Promemoria") },
+            text = {
+                TimePicker(state = timePickerState)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val h = timePickerState.hour
+                        val m = timePickerState.minute
+                        showCustomTimePicker = false
+                        onSelectReminderTime(h, m)
+                        ReminderHelper.scheduleDailyReminder(context, h, m)
+                    },
+                    modifier = Modifier.testTag("reminder_custom_time_confirm")
+                ) {
+                    Text("Salva Orario")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomTimePicker = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -555,5 +752,35 @@ private fun SettingsToggleRow(
             onCheckedChange = null,
             modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier
         )
+    }
+}
+
+@Composable
+private fun ProfileMiniStatChip(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

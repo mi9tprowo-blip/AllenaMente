@@ -11,6 +11,7 @@ import com.example.data.model.UserProfile
 import com.example.engine.CalendarDayStatus
 import com.example.engine.CircuitGenerator
 import com.example.engine.CognitiveBalanceEngine
+import com.example.engine.CorePuzzleGenerators
 import com.example.engine.EnergyCheckIn
 import com.example.engine.GuidedProgramType
 import com.example.engine.HabitAndAchievementsEngine
@@ -334,10 +335,14 @@ class AllenaMenteEngineTest {
     }
 
     @Test
-    fun `PracticalGamesEngine generates deterministic Calcolo Lampo and Bussola Lessicale rounds`() {
-        assertEquals(21, GAMES_CATALOG.size)
+    fun `PracticalGamesEngine generates deterministic Calcolo Lampo and expanded 42-item Bussola Lessicale rounds`() {
+        assertEquals(17, GAMES_CATALOG.size)
+        val removedIds = setOf("kinetic-mirror", "rhythm-mirror", "emotional-resonance", "mind-eyes")
+        assertTrue(GAMES_CATALOG.none { it.id in removedIds })
         assertTrue(GAMES_CATALOG.any { it.id == "quick-math" })
         assertTrue(GAMES_CATALOG.any { it.id == "verbal-compass" })
+        assertTrue(PracticalGamesEngine.totalVerbalBankSize >= 42)
+        assertTrue(SocialScenarioEngine.totalScenariosCount >= 24)
 
         val mathA = PracticalGamesEngine.generateQuickMathRound(level = 4, seed = 999, roundCount = 6)
         val mathB = PracticalGamesEngine.generateQuickMathRound(level = 4, seed = 999, roundCount = 6)
@@ -349,8 +354,8 @@ class AllenaMenteEngineTest {
             assertTrue(q.explanationIt.isNotBlank())
         }
 
-        val verbalA = PracticalGamesEngine.generateVerbalRound(level = 2, seed = 777, roundCount = 5)
-        val verbalB = PracticalGamesEngine.generateVerbalRound(level = 2, seed = 777, roundCount = 5)
+        val verbalA = PracticalGamesEngine.generateVerbalRound(level = 5, seed = 777, roundCount = 5)
+        val verbalB = PracticalGamesEngine.generateVerbalRound(level = 5, seed = 777, roundCount = 5)
         assertEquals(5, verbalA.size)
         assertEquals(verbalA, verbalB)
         verbalA.forEach { ch ->
@@ -359,4 +364,103 @@ class AllenaMenteEngineTest {
             assertTrue(ch.tipIt.isNotBlank())
         }
     }
+
+    @Test
+    fun `Upgraded Raven, Folding 5-Net, Sequences, and Dual N-Back generators produce strictly valid human-fair rounds`() {
+        // Raven Matrix: 4 visually unique asymmetric options across 30 seeds/levels
+        for (i in 1..30) {
+            val round = CorePuzzleGenerators.generateRavenMatrix(level = i, seed = 1000 + i * 73)
+            assertEquals(9, round.grid.size)
+            assertNull(round.grid[8])
+            assertEquals(4, round.options.size)
+            assertEquals(4, round.options.map { it.canonical() }.toSet().size)
+            assertTrue(round.correctIndex in 0 until 4)
+            assertTrue(round.ruleLabelIt.isNotBlank())
+        }
+
+        // Pattern Folding: 5 distinct rotated cube nets
+        val seenNetNames = mutableSetOf<String>()
+        for (i in 1..25) {
+            val fold = CorePuzzleGenerators.generatePatternFolding(level = 10, seed = 2000 + i * 97)
+            assertEquals(6, fold.tiles.size)
+            assertEquals(6, fold.tiles.map { it.row to it.col }.toSet().size)
+            assertNotEquals(fold.askFace, fold.correctOpposite)
+            assertEquals(4, fold.options.toSet().size)
+            assertTrue(fold.correctOpposite in fold.options)
+            seenNetNames.add(fold.netNameIt)
+        }
+        assertTrue(seenNetNames.size >= 4)
+
+        // Sequences: 5 rule families with 4 strictly distinct options
+        for (i in 1..30) {
+            val seq = CorePuzzleGenerators.generateSequence(level = i, seed = 3000 + i * 53)
+            assertEquals(4, seq.items.size)
+            assertEquals(4, seq.options.toSet().size)
+            assertTrue(seq.correctIndex in 0 until 4)
+            assertTrue(seq.hintIt.isNotBlank())
+        }
+
+        // Dual N-Back: real 1-Back, 2-Back, 3-Back scaling
+        val d1 = CorePuzzleGenerators.generateDualNBack(level = 2, seed = 4001)
+        val d2 = CorePuzzleGenerators.generateDualNBack(level = 10, seed = 4002)
+        val d3 = CorePuzzleGenerators.generateDualNBack(level = 30, seed = 4003)
+        assertEquals(1, d1.nBack)
+        assertEquals(2, d2.nBack)
+        assertEquals(3, d3.nBack)
+        assertTrue(d2.steps.all { it.cellIndex in 0..8 && it.symbol.isNotBlank() })
+    }
+
+    @Test
+    fun `HabitAndAchievementsEngine merges persisted Firestore badges permanently and computes newly unlocked delta`() {
+        val profile = UserProfile(bestStreak = 1, speedIndex = 500)
+        val sessions = listOf(
+            TrainingSession(id = "s1", gameId = "quick-math", pillar = CognitivePillar.LOGIC.name, accuracyPercent = 100)
+        )
+        // Live harmony is only 60% (below 85%), yet user previously persisted harmony_85 in Firestore
+        val evaluated = HabitAndAchievementsEngine.evaluateAchievements(
+            profile = profile,
+            sessions = sessions,
+            dailyStats = emptyList(),
+            balanceIndex = 60
+        )
+        assertFalse(evaluated.first { it.id == "harmony_85" }.unlocked)
+        assertTrue(evaluated.first { it.id == "first_spark" }.unlocked)
+        assertTrue(evaluated.first { it.id == "accuracy_100" }.unlocked)
+
+        val savedTs = com.google.firebase.Timestamp(1_760_000_000L, 0)
+        val persisted = listOf(
+            com.example.data.model.UserBadge(
+                id = "harmony_85",
+                userId = "u1",
+                badgeId = "harmony_85",
+                titleIt = "Armonia Totale",
+                tier = com.example.data.model.BadgeTier.GOLD.name,
+                category = com.example.data.model.BadgeCategory.PRECISION.name,
+                milestoneValue = 88,
+                unlockedAt = savedTs
+            ),
+            com.example.data.model.UserBadge(
+                id = "first_spark",
+                userId = "u1",
+                badgeId = "first_spark",
+                titleIt = "Prima Scintilla",
+                tier = com.example.data.model.BadgeTier.BRONZE.name,
+                category = com.example.data.model.BadgeCategory.EXPLORER.name,
+                milestoneValue = 1,
+                unlockedAt = savedTs
+            )
+        )
+
+        val merged = HabitAndAchievementsEngine.mergeWithPersistedBadges(evaluated, persisted)
+        val harmony = merged.first { it.id == "harmony_85" }
+        assertTrue(harmony.unlocked)
+        assertTrue(harmony.storedInCloud)
+        assertEquals(savedTs.toDate().time, harmony.unlockedAtEpochMs)
+        assertEquals(1f, harmony.progressFraction, 0.001f)
+
+        // Only accuracy_100 is newly unlocked (first_spark is already in persisted)
+        val delta = HabitAndAchievementsEngine.findNewlyUnlockedBadges(evaluated, persisted)
+        assertEquals(listOf("accuracy_100"), delta.map { it.id })
+    }
 }
+

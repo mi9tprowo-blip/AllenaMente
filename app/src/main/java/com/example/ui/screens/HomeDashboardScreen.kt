@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,11 +64,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.data.model.DailyStat
 import com.example.data.model.DuelChallenge
 import com.example.data.model.UserProfile
@@ -72,7 +83,13 @@ import com.example.data.model.gameById
 import com.example.engine.CognitiveBalanceInsight
 import com.example.engine.EnergyCheckIn
 import com.example.engine.WeeklyGoalProgress
+import com.example.ui.components.AmbientAuraBackdrop
+import com.example.ui.components.AnimatedCounterText
+import com.example.ui.components.ShimmerPrimaryButton
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.WeeklyGoalBarCard
+import com.example.ui.components.tactilePressScale
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 
@@ -86,6 +103,8 @@ fun HomeDashboardScreen(
     balanceInsight: CognitiveBalanceInsight,
     energyCheckIn: EnergyCheckIn,
     weeklyGoalProgress: WeeklyGoalProgress,
+    unlockedBadgesCount: Int = 0,
+    totalBadgesCount: Int = 12,
     onSelectWeeklyGoalTarget: (Int) -> Unit,
     onSelectEnergyCheckIn: (EnergyCheckIn) -> Unit,
     onStartDailyCircuit: () -> Unit,
@@ -99,10 +118,12 @@ fun HomeDashboardScreen(
     onLaunchMicroSpark: () -> Unit,
     onOpenCalibration: () -> Unit,
     onOpenTutorial: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenFeedback: () -> Unit = {}
 ) {
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
+    val adaptive = LocalAdaptiveLayout.current
     val ringsDone = todayStat?.completedRingsCount ?: 0
     val freezeProtectedToday = profile.lastFreezeUsedDate == todayDateKey
 
@@ -110,12 +131,16 @@ fun HomeDashboardScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        AmbientAuraBackdrop()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 640.dp)
+                .widthIn(max = if (adaptive.useTwoPaneLayout) 1140.dp else 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(
+                    horizontal = if (adaptive.isTabletOrFoldable) 24.dp else 18.dp,
+                    vertical = 14.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Top bar: Greeting + Streak + Streak Freeze + Settings
@@ -124,16 +149,22 @@ fun HomeDashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onOpenSettings() }
+                        .testTag("home_profile_badges_entry")
+                ) {
                     Text(
                         text = "Ciao, ${profile.displayName}",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${profile.mascotEnum().labelIt} • ${profile.mascotEnum().mottoIt}",
+                        text = "${profile.mascotEnum().labelIt} • $unlockedBadgesCount/$totalBadgesCount Badge",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
@@ -170,7 +201,7 @@ fun HomeDashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Apri Impostazioni",
+                            contentDescription = "Apri Profilo, Badge e Impostazioni",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -201,8 +232,9 @@ fun HomeDashboardScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Column {
-                            Text(
-                                text = "${profile.currentStreak} gg",
+                            AnimatedCounterText(
+                                targetValue = profile.currentStreak,
+                                suffix = " gg",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
@@ -319,59 +351,92 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // MAIN HERO CARD: Circuito Neurale del Giorno (Single Focused Operational Card)
-            Card(
+            // Adaptive layout blocks: stacked on Compact/Medium, 2-pane side-by-side on Expanded tablets
+            val heroCircuitBlock: @Composable () -> Unit = {
+                StaggeredEntrance(index = 0) {
+                // MAIN HERO CARD: Circuito Neurale del Giorno (Single Focused Operational Card)
+                Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outline),
-                elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 3.dp),
+                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Bespoke editorial atmospheric artwork strip with seamless gradient fade
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_neural_hero_art),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = if (style.isDark) 0.52f else 0.72f,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                                            MaterialTheme.colorScheme.surface
+                                        )
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                            ) {
+                                Text(
+                                    text = "RITUALE ADATTIVO • ${energyCheckIn.durationLabelIt.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                                shadowElevation = 2.dp
+                            ) {
+                                Text(
+                                    text = "$ringsDone/4",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                    MaterialTheme.colorScheme.surface,
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.06f)
-                                )
-                            )
-                        )
-                        .padding(20.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "RITUALE ADATTIVO • ${energyCheckIn.durationLabelIt.uppercase()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = if (ringsDone >= 4) "Circuito completato!" else energyCheckIn.subtitleIt,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = "$ringsDone/4",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (ringsDone >= 4) "Circuito completato!" else energyCheckIn.subtitleIt,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     // Idea #2: 3-second Energy / Moment Check-in selector
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -433,20 +498,17 @@ fun HomeDashboardScreen(
                             },
                             modifier = Modifier.testTag("home_zen_mode_chip")
                         )
-                        Text(
-                            text = "${profile.speedIndex} pt",
+                        AnimatedCounterText(
+                            targetValue = profile.speedIndex,
+                            suffix = " pt",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    Button(
+                    ShimmerPrimaryButton(
                         onClick = onStartDailyCircuit,
                         shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
@@ -464,13 +526,19 @@ fun HomeDashboardScreen(
                         )
                     }
                 }
+                }
+            }
+            }
             }
 
-            // Feature #3: Flexible Weekly Goal Bar (3 / 5 / 7 days)
-            WeeklyGoalBarCard(
-                progress = weeklyGoalProgress,
-                onSelectTargetDays = onSelectWeeklyGoalTarget
-            )
+            val weeklyAndBalanceBlock: @Composable () -> Unit = {
+                StaggeredEntrance(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Feature #3: Flexible Weekly Goal Bar (3 / 5 / 7 days)
+                    WeeklyGoalBarCard(
+                        progress = weeklyGoalProgress,
+                        onSelectTargetDays = onSelectWeeklyGoalTarget
+                    )
 
             // Idea #3: Smart Cognitive Balance & Anti-Fatigue Recovery Card
             Surface(
@@ -563,7 +631,11 @@ fun HomeDashboardScreen(
                     }
                 }
             }
+                }
+                }
+            }
 
+            val calibrationBannerBlock: @Composable () -> Unit = {
             // Optional Calibration Reminder Banner if user skipped earlier
             if (!profile.calibrationCompleted) {
                 Surface(
@@ -595,13 +667,17 @@ fun HomeDashboardScreen(
                     }
                 }
             }
+            }
 
-            // Extra Bonus & Differentiating Spotlight Quick Access
-            Text(
-                text = "Esperienze Esclusive AllenaMente",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            val exclusiveExperiencesBlock: @Composable () -> Unit = {
+                StaggeredEntrance(index = 2) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Extra Bonus & Differentiating Spotlight Quick Access
+                    Text(
+                        text = "Esperienze Esclusive AllenaMente",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -654,6 +730,103 @@ fun HomeDashboardScreen(
                         .testTag("quick_perspective_compass_card")
                 )
             }
+                }
+                }
+            }
+
+            val feedbackCardBlock: @Composable () -> Unit = {
+            StaggeredEntrance(index = 3) {
+            val feedbackInteraction = remember { MutableInteractionSource() }
+            // Direct Developer Feedback Card (stored in Firestore /feedback)
+            Surface(
+                onClick = onOpenFeedback,
+                interactionSource = feedbackInteraction,
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tactilePressScale(feedbackInteraction, pressedScale = 0.975f)
+                    .testTag("open_feedback_dialog_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Feedback,
+                            contentDescription = "Invia feedback al team",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Feedback per il Team",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Segnala un problema o suggerisci un miglioramento",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Scrivi",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            }
+            }
+
+            if (adaptive.useTwoPaneLayout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_tablet_two_pane"),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.12f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        heroCircuitBlock()
+                        calibrationBannerBlock()
+                        feedbackCardBlock()
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        weeklyAndBalanceBlock()
+                        exclusiveExperiencesBlock()
+                    }
+                }
+            } else {
+                heroCircuitBlock()
+                weeklyAndBalanceBlock()
+                calibrationBannerBlock()
+                exclusiveExperiencesBlock()
+                feedbackCardBlock()
+            }
 
             Spacer(Modifier.height(12.dp))
         }
@@ -663,23 +836,44 @@ fun HomeDashboardScreen(
 @Composable
 private fun DailyRingBadge(label: String, completed: Boolean, accent: Color) {
     val sweep by animateFloatAsState(
-        targetValue = if (completed) 360f else 48f,
-        animationSpec = tween(600),
+        targetValue = if (completed) 360f else 54f,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessLow
+        ),
         label = label
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (completed) 1.08f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "${label}_scale"
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(52.dp)) {
-                val strokePx = 6.dp.toPx()
+        Box(modifier = Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.size(58.dp)) {
+                val strokePx = 6.5.dp.toPx()
+                if (completed) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.26f), Color.Transparent)
+                        ),
+                        radius = size.minDimension * 0.62f
+                    )
+                }
                 drawArc(
-                    color = accent.copy(alpha = 0.18f),
+                    color = accent.copy(alpha = 0.16f),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = accent,
+                    brush = Brush.sweepGradient(
+                        colors = listOf(accent.copy(alpha = 0.72f), accent, accent)
+                    ),
                     startAngle = -90f,
                     sweepAngle = sweep,
                     useCenter = false,
@@ -691,13 +885,18 @@ private fun DailyRingBadge(label: String, completed: Boolean, accent: Color) {
                     Icons.Rounded.CheckCircle,
                     contentDescription = "$label completato",
                     tint = accent,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier
+                        .size(23.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
                 )
             } else {
                 Icon(
                     Icons.Rounded.Bolt,
                     contentDescription = "$label da completare",
-                    tint = accent.copy(alpha = 0.65f),
+                    tint = accent.copy(alpha = 0.68f),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -705,7 +904,8 @@ private fun DailyRingBadge(label: String, completed: Boolean, accent: Color) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (completed) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (completed) FontWeight.Bold else FontWeight.Normal
         )
     }
 }
@@ -720,21 +920,39 @@ private fun BonusQuickCard(
     modifier: Modifier = Modifier
 ) {
     val style = LocalStyleTokens.current
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(style.cardBorderWidth, accent.copy(alpha = 0.45f)),
-        modifier = modifier
+        border = BorderStroke(style.cardBorderWidth, accent.copy(alpha = 0.42f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 2.dp),
+        modifier = modifier.tactilePressScale(interactionSource, pressedScale = 0.96f)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.08f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .background(accent.copy(alpha = 0.16f), RoundedCornerShape(12.dp)),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.12f))
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))

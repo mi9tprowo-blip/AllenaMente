@@ -14,12 +14,19 @@ import com.example.data.model.CoachVerdict
 import com.example.data.model.CognitivePillar
 import com.example.data.model.DailyStat
 import com.example.data.model.DuelChallenge
+import com.example.data.model.FeedbackCategory
 import com.example.data.model.GAMES_CATALOG
 import com.example.data.model.MascotType
 import com.example.data.model.SessionResult
 import com.example.data.model.TrainingSession
 import com.example.data.model.UiState
+import com.example.data.model.UserBadge
 import com.example.data.model.UserProfile
+import com.example.engine.AchievementBadge
+import com.example.engine.CognitiveBalanceEngine
+import com.example.engine.EnergyCheckIn
+import com.example.engine.HabitAndAchievementsEngine
+import com.example.engine.WeeklyTournamentSpec
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -33,8 +40,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import com.example.engine.EnergyCheckIn
-import com.example.engine.WeeklyTournamentSpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -105,6 +110,7 @@ class AllenaMenteViewModel(
     )
     private val localSessions = MutableStateFlow<UiState<List<TrainingSession>>>(UiState.Success(emptyList()))
     private val localDailyStats = MutableStateFlow<UiState<List<DailyStat>>>(UiState.Success(emptyList()))
+    private val localBadges = MutableStateFlow<UiState<List<UserBadge>>>(UiState.Success(emptyList()))
 
     // Two-tier Flow error unwrapping for UserProfile (Firestore when authenticated, in-memory when provisional)
     val profileState: StateFlow<UiState<UserProfile?>> = if (useLocalOnly) {
@@ -158,8 +164,33 @@ class AllenaMenteViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
     }
 
+    val badgesState: StateFlow<UiState<List<UserBadge>>> = if (useLocalOnly) {
+        localBadges.asStateFlow()
+    } else {
+        repository!!.observeBadges(currentUserId)
+            .map<List<UserBadge>, UiState<List<UserBadge>>> { UiState.Success(it) }
+            .catch { error ->
+                val fsError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsError == null && error is CancellationException) throw error
+                val root = fsError ?: error
+                Log.w(VM_TAG, "Error observing badges", root)
+                emit(UiState.Error(root.localizedMessage ?: "Errore nel caricamento badge."))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    }
+
+    private val _newlyUnlockedBadges = MutableStateFlow<List<AchievementBadge>>(emptyList())
+    val newlyUnlockedBadges: StateFlow<List<AchievementBadge>> = _newlyUnlockedBadges.asStateFlow()
+
+    private val inFlightBadgeIds = mutableSetOf<String>()
+
     private val _coachState = MutableStateFlow<UiState<CoachVerdict>>(UiState.Idle)
     val coachState: StateFlow<UiState<CoachVerdict>> = _coachState.asStateFlow()
+
+    private val _feedbackSubmitState = MutableStateFlow<UiState<String>>(UiState.Idle)
+    val feedbackSubmitState: StateFlow<UiState<String>> = _feedbackSubmitState.asStateFlow()
 
     private val _activeGame = MutableStateFlow<ActiveGameLaunch?>(null)
     val activeGame: StateFlow<ActiveGameLaunch?> = _activeGame.asStateFlow()
@@ -203,6 +234,117 @@ class AllenaMenteViewModel(
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
+    }
+
+    fun clearNewlyUnlockedBadges() {
+        _newlyUnlockedBadges.value = emptyList()
+    }
+
+    fun resetFeedbackState() {
+        _feedbackSubmitState.value = UiState.Idle
+    }
+
+    fun submitUserFeedback(
+        category: FeedbackCategory,
+        rawMessage: String,
+        appVersion: String
+    ) {
+        val trimmed = rawMessage.trim()
+        if (trimmed.length < 5) {
+            _feedbackSubmitState.value = UiState.Error("Inserisci almeno 5 caratteri per descrivere il tuo feedback.")
+            return
+        }
+        if (trimmed.length > 1000) {
+            _feedbackSubmitState.value = UiState.Error("Il messaggio può contenere al massimo 1000 caratteri.")
+            return
+        }
+        if (useLocalOnly) {
+            _feedbackSubmitState.value = UiState.Error(
+                "Accedi con Google per inviare il feedback direttamente al team di sviluppo."
+            )
+            return
+        }
+
+        val profile = (profileState.value as? UiState.Success)?.data
+        val uid = profile?.userId?.takeIf { it.isNotBlank() } ?: currentUserId
+        val displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Esploratore"
+
+        viewModelScope.launch {
+            _feedbackSubmitState.value = UiState.Loading
+            val res = repository!!.submitFeedback(
+                userId = uid,
+                displayName = displayName,
+                category = category,
+                message = trimmed,
+                appVersion = appVersion
+            )
+            res.onSuccess { docId ->
+                _feedbackSubmitState.value = UiState.Success(docId)
+                _snackbarMessage.value = "Grazie! Il tuo feedback è stato inviato al team di sviluppo."
+            }.onFailure { err ->
+                _feedbackSubmitState.value = UiState.Error(
+                    err.localizedMessage ?: "Impossibile inviare il feedback al momento. Riprova."
+                )
+            }
+        }
+    }
+
+    fun syncMilestoneBadges(
+        profile: UserProfile,
+        sessions: List<TrainingSession>,
+        dailyStats: List<DailyStat>,
+        balanceIndex: Int,
+        notifySessionBanner: Boolean = false
+    ) {
+        val persisted = (badgesState.value as? UiState.Success)?.data ?: return
+        val evaluated = HabitAndAchievementsEngine.evaluateAchievements(
+            profile = profile,
+            sessions = sessions,
+            dailyStats = dailyStats,
+            balanceIndex = balanceIndex
+        )
+        val newlyEarned = HabitAndAchievementsEngine.findNewlyUnlockedBadges(evaluated, persisted)
+            .filter { it.id !in inFlightBadgeIds }
+        if (newlyEarned.isEmpty()) return
+
+        if (useLocalOnly) {
+            val nowTs = Timestamp.now()
+            val added = newlyEarned.map { badge ->
+                UserBadge(
+                    id = badge.id,
+                    userId = currentUserId,
+                    badgeId = badge.id,
+                    titleIt = badge.titleIt,
+                    tier = badge.tier.name,
+                    category = badge.category.name,
+                    milestoneValue = badge.currentValue,
+                    unlockedAt = nowTs
+                )
+            }
+            val currentList = (localBadges.value as? UiState.Success)?.data.orEmpty()
+            localBadges.value = UiState.Success(added + currentList)
+            if (notifySessionBanner) {
+                _newlyUnlockedBadges.value = newlyEarned.map {
+                    it.copy(unlocked = true, unlockedAtEpochMs = nowTs.toDate().time, storedInCloud = false)
+                }
+            }
+            return
+        }
+
+        val idsToSync = newlyEarned.map { it.id }
+        inFlightBadgeIds.addAll(idsToSync)
+        if (notifySessionBanner) {
+            _newlyUnlockedBadges.value = newlyEarned.map {
+                it.copy(unlocked = true, unlockedAtEpochMs = System.currentTimeMillis(), storedInCloud = true)
+            }
+        }
+        viewModelScope.launch {
+            val uid = profile.userId.ifBlank { currentUserId }
+            val res = repository!!.unlockBadges(uid, newlyEarned)
+            res.onFailure {
+                inFlightBadgeIds.removeAll(idsToSync.toSet())
+            }
+        }
     }
 
     fun setIncomingDuel(duel: DuelChallenge?) {
@@ -363,6 +505,7 @@ class AllenaMenteViewModel(
         val prevAvg = if (pastForGame.isEmpty()) 0 else pastForGame.map { it.score }.average().toInt()
 
         _lastResult.value = null
+        _newlyUnlockedBadges.value = emptyList()
         _activeGame.value = ActiveGameLaunch(
             gameId = gameId,
             level = safeLevel,
@@ -482,19 +625,21 @@ class AllenaMenteViewModel(
     fun exitActiveGame() {
         _activeGame.value = null
         _lastResult.value = null
+        _newlyUnlockedBadges.value = emptyList()
         activeCircuitQueue = emptyList()
         activeCircuitCustomLabel = null
     }
 
     fun finishActiveGame(result: SessionResult) {
         val active = _activeGame.value
-        // Penalty-free practice mode: show summary without mutating profile, streak, or Firestore
+        // Penalty-free practice mode: show summary without mutating profile, streak, badges, or Firestore
         if (active?.isPracticeMode == true) {
             _lastResult.value = result.copy(unlockedNextLevel = false)
             return
         }
 
         val currentProfile = (profileState.value as? UiState.Success)?.data ?: return
+        val existingSessions = (sessionsState.value as? UiState.Success)?.data.orEmpty()
         val dailyList = (dailyStatsState.value as? UiState.Success)?.data.orEmpty()
         val todayStat = dailyList.firstOrNull { it.dateKey == todayDateKey }
         val activeStage = active?.dailyCircuitStage
@@ -515,10 +660,129 @@ class AllenaMenteViewModel(
             val unlocked = saved.getOrDefault(false)
             _lastResult.value = result.copy(unlockedNextLevel = unlocked)
             logFinishedGameAnalytics(result, unlocked, activeStage)
-            if (saved.isFailure) {
+            if (saved.isSuccess) {
+                val projected = projectPostSessionState(
+                    currentProfile = currentProfile,
+                    existingSessions = existingSessions,
+                    dailyList = dailyList,
+                    todayStat = todayStat,
+                    result = result,
+                    unlockedNextLevel = unlocked
+                )
+                syncMilestoneBadges(
+                    profile = projected.profile,
+                    sessions = projected.sessions,
+                    dailyStats = projected.dailyStats,
+                    balanceIndex = projected.balanceIndex,
+                    notifySessionBanner = true
+                )
+            } else {
                 _snackbarMessage.value = "Sessione salvata in cache offline; sincronizzazione al prossimo accesso."
             }
         }
+    }
+
+    private data class ProjectedPostSession(
+        val profile: UserProfile,
+        val sessions: List<TrainingSession>,
+        val dailyStats: List<DailyStat>,
+        val balanceIndex: Int
+    )
+
+    private fun projectPostSessionState(
+        currentProfile: UserProfile,
+        existingSessions: List<TrainingSession>,
+        dailyList: List<DailyStat>,
+        todayStat: DailyStat?,
+        result: SessionResult,
+        unlockedNextLevel: Boolean
+    ): ProjectedPostSession {
+        val newSession = TrainingSession(
+            id = UUID.randomUUID().toString(),
+            userId = currentProfile.userId.ifBlank { currentUserId },
+            gameId = result.gameId,
+            pillar = result.pillar.name,
+            level = result.level.coerceIn(1, 100),
+            score = result.score.coerceIn(0, 10000),
+            accuracyPercent = result.accuracyPercent.coerceIn(0, 100),
+            avgReactionMs = result.avgReactionMs.coerceIn(0, 60000),
+            durationSec = result.durationSec.coerceIn(0, 3600),
+            zenModeUsed = result.zenModeUsed,
+            duelSeed = result.duelSeed,
+            dateKey = todayDateKey,
+            createdAt = Timestamp.now()
+        )
+        val updatedSessions = (listOf(newSession) + existingSessions).take(40)
+
+        val prevCount = todayStat?.sessionsCount ?: 0
+        val newCount = (prevCount + 1).coerceAtMost(500)
+        val newTotalScore = ((todayStat?.totalScore ?: 0) + result.score).coerceIn(0, 1000000)
+        val newAvgAcc = if (prevCount == 0) {
+            result.accuracyPercent.coerceIn(0, 100)
+        } else {
+            (((todayStat?.avgAccuracy ?: 0) * prevCount + result.accuracyPercent) / newCount).coerceIn(0, 100)
+        }
+        val updatedToday = DailyStat(
+            id = todayDateKey,
+            userId = currentProfile.userId.ifBlank { currentUserId },
+            dateKey = todayDateKey,
+            sessionsCount = newCount,
+            totalScore = newTotalScore,
+            logicCompleted = (todayStat?.logicCompleted == true) || result.pillar == CognitivePillar.LOGIC,
+            memoryCompleted = (todayStat?.memoryCompleted == true) || result.pillar == CognitivePillar.MEMORY,
+            reflexCompleted = (todayStat?.reflexCompleted == true) || result.pillar == CognitivePillar.REFLEX,
+            empathyCompleted = (todayStat?.empathyCompleted == true) || result.pillar == CognitivePillar.EMPATHY,
+            avgAccuracy = newAvgAcc,
+            createdAt = todayStat?.createdAt ?: Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        val updatedDailyStats = listOf(updatedToday) + dailyList.filterNot { it.dateKey == todayDateKey }
+
+        val updatedLevels = currentProfile.unlockedLevels.toMutableMap()
+        if (unlockedNextLevel) {
+            updatedLevels[result.gameId] = (currentProfile.unlockedLevelFor(result.gameId) + 1).toLong()
+        }
+        val performanceRating = ((result.accuracyPercent * 0.72) + ((result.score.coerceAtMost(1000) / 10.0) * 0.28))
+            .toInt()
+            .coerceIn(10, 100)
+        fun blend(old: Int, incoming: Int): Int = ((old * 0.65) + (incoming * 0.35)).toInt().coerceIn(5, 100)
+        val newLogic = if (result.pillar == CognitivePillar.LOGIC) blend(currentProfile.logicScore, performanceRating) else currentProfile.logicScore
+        val newMemory = if (result.pillar == CognitivePillar.MEMORY) blend(currentProfile.memoryScore, performanceRating) else currentProfile.memoryScore
+        val newReflex = if (result.pillar == CognitivePillar.REFLEX) blend(currentProfile.reflexScore, performanceRating) else currentProfile.reflexScore
+        val newEmpathy = if (result.pillar == CognitivePillar.EMPATHY) blend(currentProfile.empathyScore, performanceRating) else currentProfile.empathyScore
+        val reactionFactor = (1200 - result.avgReactionMs.coerceIn(250, 1150)) / 4
+        val newSpeedIndex = (((newLogic + newMemory + newReflex + newEmpathy) / 4.0) * 7.5 + reactionFactor)
+            .toInt()
+            .coerceIn(100, 1000)
+        val newStreak = if (currentProfile.lastWorkoutDate == todayDateKey) {
+            currentProfile.currentStreak
+        } else {
+            maxOf(1, currentProfile.currentStreak + 1)
+        }
+        val updatedProfile = currentProfile.copy(
+            currentStreak = newStreak,
+            bestStreak = maxOf(currentProfile.bestStreak, newStreak),
+            lastWorkoutDate = todayDateKey,
+            logicScore = newLogic,
+            memoryScore = newMemory,
+            reflexScore = newReflex,
+            empathyScore = newEmpathy,
+            speedIndex = newSpeedIndex,
+            unlockedLevels = updatedLevels
+        )
+        val balanceIndex = CognitiveBalanceEngine.evaluate(
+            profile = updatedProfile,
+            recentSessions = updatedSessions,
+            todayStat = updatedToday,
+            todayDateKey = todayDateKey
+        ).balanceIndex
+
+        return ProjectedPostSession(
+            profile = updatedProfile,
+            sessions = updatedSessions,
+            dailyStats = updatedDailyStats,
+            balanceIndex = balanceIndex
+        )
     }
 
     private fun logFinishedGameAnalytics(
@@ -621,20 +885,35 @@ class AllenaMenteViewModel(
         }
         val newBestStreak = maxOf(currentProfile.bestStreak, newStreak)
 
-        updateLocalProfile { p ->
-            p.copy(
-                currentStreak = newStreak,
-                bestStreak = newBestStreak,
-                lastWorkoutDate = todayDateKey,
-                logicScore = newLogic,
-                memoryScore = newMemory,
-                reflexScore = newReflex,
-                empathyScore = newEmpathy,
-                speedIndex = newSpeedIndex,
-                unlockedLevels = updatedLevels
-            )
-        }
+        val updatedProfile = currentProfile.copy(
+            currentStreak = newStreak,
+            bestStreak = newBestStreak,
+            lastWorkoutDate = todayDateKey,
+            logicScore = newLogic,
+            memoryScore = newMemory,
+            reflexScore = newReflex,
+            empathyScore = newEmpathy,
+            speedIndex = newSpeedIndex,
+            unlockedLevels = updatedLevels
+        )
+        localProfile.value = UiState.Success(updatedProfile)
         _lastResult.value = result.copy(unlockedNextLevel = unlockedNext)
+
+        val updatedSessions = (localSessions.value as? UiState.Success)?.data.orEmpty()
+        val updatedDaily = (localDailyStats.value as? UiState.Success)?.data.orEmpty()
+        val balance = CognitiveBalanceEngine.evaluate(
+            profile = updatedProfile,
+            recentSessions = updatedSessions,
+            todayStat = updatedToday,
+            todayDateKey = todayDateKey
+        ).balanceIndex
+        syncMilestoneBadges(
+            profile = updatedProfile,
+            sessions = updatedSessions,
+            dailyStats = updatedDaily,
+            balanceIndex = balance,
+            notifySessionBanner = true
+        )
         return unlockedNext
     }
 
@@ -733,6 +1012,9 @@ class AllenaMenteViewModel(
             _analyticsEnabled.value = false
             localSessions.value = UiState.Success(emptyList())
             localDailyStats.value = UiState.Success(emptyList())
+            localBadges.value = UiState.Success(emptyList())
+            _newlyUnlockedBadges.value = emptyList()
+            inFlightBadgeIds.clear()
             _snackbarMessage.value = "Sessione provvisoria e preferenze azzerate."
             onDeleted()
             return

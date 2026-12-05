@@ -36,10 +36,10 @@ enum class GuidedProgramType(
         recommendedPreset = GenerationalPreset.PROFESSIONAL,
         preferZen = true,
         scheduleGameIds = listOf(
-            "social-empathy-lab", "neural-circuit", "emotional-resonance", "light-matrix",
+            "social-empathy-lab", "neural-circuit", "verbal-compass", "light-matrix",
             "perspective-compass", "trail-making", "hippocampus-maze",
-            "social-empathy-lab", "pattern-folding", "mind-eyes",
-            "neural-circuit", "kinetic-mirror", "perspective-compass", "social-empathy-lab"
+            "social-empathy-lab", "pattern-folding", "quick-math",
+            "neural-circuit", "verbal-compass", "perspective-compass", "social-empathy-lab"
         )
     ),
     AGILE_SENIOR(
@@ -49,10 +49,10 @@ enum class GuidedProgramType(
         recommendedPreset = GenerationalPreset.SENIOR,
         preferZen = true,
         scheduleGameIds = listOf(
-            "light-matrix", "social-empathy-lab", "abstract-sequences", "emotional-resonance",
+            "light-matrix", "social-empathy-lab", "abstract-sequences", "verbal-compass",
             "hippocampus-maze", "raven-matrix", "perspective-compass",
-            "digit-span", "kinetic-mirror", "neural-circuit",
-            "mind-eyes", "trail-making", "social-empathy-lab", "light-matrix"
+            "digit-span", "quick-math", "neural-circuit",
+            "verbal-compass", "trail-making", "social-empathy-lab", "light-matrix"
         )
     );
 

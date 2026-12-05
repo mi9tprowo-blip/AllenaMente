@@ -371,185 +371,159 @@ object PerspectiveGenerator {
 }
 
 // ============================================================================
-// 3. EXPRESSIVE FACE & EYE GAMES (Fixing Section 8.1: squint, smirk, furrowed, eyelids.curve)
+// 3. CORE PUZZLES GENERATORS (Logic, Memory, Reflex — Human-First Calibrated)
 // ============================================================================
 
-enum class BrowStyle { NEUTRAL, RAISED, FURROWED, ASYMMETRIC, SAD_INNER }
-enum class EyeStyle { NEUTRAL, WIDE, SQUINT, DROOPING, TENSE }
-enum class PupilSize { NORMAL, CONSTRICTED, DILATED }
-enum class MouthStyle { NEUTRAL, SMILE, SMIRK, FROWN, OPEN_SURPRISE, TENSE_LINE }
+/**
+ * All Raven shapes are strictly directionally asymmetric so 90° rotations are
+ * 100% visually unambiguous to human eyes (never rotates a circle!).
+ */
+enum class RavenShape { ARROW, TRIANGLE, FLAG, SEMICIRCLE }
+enum class RavenFill { SOLID, OUTLINE, DOUBLE_DOT }
 
-data class EmotionSpec(
-    val id: String,
-    val labelIt: String,
-    val brow: BrowStyle,
-    val eye: EyeStyle,
-    val pupil: PupilSize,
-    val mouth: MouthStyle,
-    val cheekTension: Boolean,
-    val cueSummaryIt: String
-)
-
-val FULL_EMOTIONS_CATALOG = listOf(
-    EmotionSpec(
-        id = "joy",
-        labelIt = "Gioia Autentica",
-        brow = BrowStyle.RAISED,
-        eye = EyeStyle.SQUINT,
-        pupil = PupilSize.DILATED,
-        mouth = MouthStyle.SMILE,
-        cheekTension = true,
-        cueSummaryIt = "Occhi socchiusi dal sorriso (Duchenne) + angoli della bocca sollevati"
-    ),
-    EmotionSpec(
-        id = "skepticism",
-        labelIt = "Scetticismo",
-        brow = BrowStyle.ASYMMETRIC,
-        eye = EyeStyle.SQUINT,
-        pupil = PupilSize.CONSTRICTED,
-        mouth = MouthStyle.SMIRK,
-        cheekTension = true,
-        cueSummaryIt = "Sopracciglia asimmetriche + mezzo sorriso tirato (smirk)"
-    ),
-    EmotionSpec(
-        id = "surprise",
-        labelIt = "Sorpresa",
-        brow = BrowStyle.RAISED,
-        eye = EyeStyle.WIDE,
-        pupil = PupilSize.DILATED,
-        mouth = MouthStyle.OPEN_SURPRISE,
-        cheekTension = false,
-        cueSummaryIt = "Sopracciglia alte ad arco + occhi spalancati con bocca aperta"
-    ),
-    EmotionSpec(
-        id = "anger",
-        labelIt = "Tensione / Rabbia",
-        brow = BrowStyle.FURROWED,
-        eye = EyeStyle.TENSE,
-        pupil = PupilSize.CONSTRICTED,
-        mouth = MouthStyle.TENSE_LINE,
-        cheekTension = true,
-        cueSummaryIt = "Sopracciglia corrugate (furrowed) + palpebre tese e labbra serrate"
-    ),
-    EmotionSpec(
-        id = "sadness",
-        labelIt = "Malinconia",
-        brow = BrowStyle.SAD_INNER,
-        eye = EyeStyle.DROOPING,
-        pupil = PupilSize.NORMAL,
-        mouth = MouthStyle.FROWN,
-        cheekTension = false,
-        cueSummaryIt = "Angoli interni delle sopracciglia sollevati + palpebre cadenti"
-    ),
-    EmotionSpec(
-        id = "contempt",
-        labelIt = "Sufficienza",
-        brow = BrowStyle.NEUTRAL,
-        eye = EyeStyle.DROOPING,
-        pupil = PupilSize.CONSTRICTED,
-        mouth = MouthStyle.SMIRK,
-        cheekTension = true,
-        cueSummaryIt = "Palpebre semi-abbassate + sorriso asimmetrico su un solo lato"
-    ),
-    EmotionSpec(
-        id = "alert",
-        labelIt = "Allerta Vigile",
-        brow = BrowStyle.FURROWED,
-        eye = EyeStyle.WIDE,
-        pupil = PupilSize.CONSTRICTED,
-        mouth = MouthStyle.NEUTRAL,
-        cheekTension = true,
-        cueSummaryIt = "Fronte corrugata con pupille ristrette + sguardo fisso spalancato"
-    ),
-    EmotionSpec(
-        id = "relief",
-        labelIt = "Sollievo Sereno",
-        brow = BrowStyle.NEUTRAL,
-        eye = EyeStyle.DROOPING,
-        pupil = PupilSize.DILATED,
-        mouth = MouthStyle.SMILE,
-        cheekTension = false,
-        cueSummaryIt = "Palpebre rilassate + sorriso morbido senza tensione agli zigomi"
-    )
-)
-
-data class EmotionRound(
-    val target: EmotionSpec,
-    val options: List<EmotionSpec>,
-    val exposureMs: Long,
-    val eyesOnlyMode: Boolean
-)
-
-object ExpressiveFaceGenerator {
-    /**
-     * Calibrated exposure time (fixes Section 8.1): generous 2800ms in early levels
-     * smoothly decreasing to 1250ms at high levels, or infinite in Flusso Zen.
-     */
-    fun calibratedExposureMs(level: Int, zenMode: Boolean): Long {
-        if (zenMode) return Long.MAX_VALUE
-        val clamped = level.coerceIn(1, 100)
-        return (2800L - (clamped - 1) * 16L).coerceIn(1250L, 2800L)
-    }
-
-    fun generateRound(level: Int, seed: Int, eyesOnlyMode: Boolean, zenMode: Boolean): EmotionRound {
-        val rng = Mulberry32(seed)
-        val pool = if (level <= 5) FULL_EMOTIONS_CATALOG.take(5) else FULL_EMOTIONS_CATALOG
-        val target = rng.pick(pool)
-        val distractors = rng.shuffled(pool.filter { it.id != target.id }).take(3)
-        val options = rng.shuffled(distractors + target)
-        return EmotionRound(
-            target = target,
-            options = options,
-            exposureMs = calibratedExposureMs(level, zenMode),
-            eyesOnlyMode = eyesOnlyMode
-        )
-    }
+data class RavenOption(
+    val shape: RavenShape,
+    val fill: RavenFill,
+    val count: Int,
+    val rotationDeg: Float
+) {
+    fun canonical(): RavenOption = copy(rotationDeg = ((rotationDeg % 360f) + 360f) % 360f)
 }
 
-// ============================================================================
-// 4. CORE PUZZLES GENERATORS (Logic, Memory, Reflex, Empathy)
-// ============================================================================
-
-data class RavenOption(val shapeIdx: Int, val count: Int, val rotationDeg: Float)
 data class RavenRound(
     val grid: List<RavenOption?>, // 9 cells, index 8 is null (missing)
     val options: List<RavenOption>,
-    val correctIndex: Int
+    val correctIndex: Int,
+    val ruleLabelIt: String
 )
+
+data class CubeNetTile(val row: Int, val col: Int, val symbol: String)
+
+data class FoldingRound(
+    val rows: Int,
+    val cols: Int,
+    val tiles: List<CubeNetTile>,
+    val askFace: String,
+    val correctOpposite: String,
+    val options: List<String>,
+    val netNameIt: String
+)
+
+data class DualNBackStep(val cellIndex: Int, val symbol: String)
+data class DualNBackRound(val nBack: Int, val steps: List<DualNBackStep>)
 
 object CorePuzzleGenerators {
 
     fun generateRavenMatrix(level: Int, seed: Int): RavenRound {
         val rng = Mulberry32(seed)
-        val baseShape = rng.nextInt(3)
-        val rotateStep = if (level >= 4) 45f else 0f
-        val countStep = if (level >= 2) 1 else 0
-        val cells = (0 until 9).map { idx ->
-            val r = idx / 3
-            val c = idx % 3
-            RavenOption(
-                shapeIdx = (baseShape + r + c) % 3,
-                count = 1 + ((r + c * countStep) % 3),
-                rotationDeg = (c * rotateStep + r * rotateStep) % 360f
-            )
+        val availableRules = if (level < 4) listOf(0, 1, 2) else listOf(0, 1, 2, 3)
+        val rule = availableRules[rng.nextInt(availableRules.size)]
+
+        val shapes = rng.shuffled(RavenShape.entries).take(3)
+        val fills = rng.shuffled(RavenFill.entries)
+        val baseRot = rng.nextInt(4) * 90f
+
+        val (cells, ruleLabel) = when (rule) {
+            0 -> {
+                // Rule 0: Classic Mensa Latin Square (every row & column has all 3 shapes and all 3 fills)
+                val grid = (0 until 9).map { idx ->
+                    val r = idx / 3
+                    val c = idx % 3
+                    RavenOption(
+                        shape = shapes[(r + c) % 3],
+                        fill = fills[(r + c * 2) % 3],
+                        count = 1,
+                        rotationDeg = baseRot
+                    ).canonical()
+                }
+                grid to "Distribuzione Latina: ogni riga e colonna contiene tutte e 3 le forme e i 3 stili."
+            }
+            1 -> {
+                // Rule 1: Clean +90° directional rotation across columns, distinct shape per row
+                val rotDir = if (rng.nextInt(2) == 0) 90f else 270f
+                val grid = (0 until 9).map { idx ->
+                    val r = idx / 3
+                    val c = idx % 3
+                    RavenOption(
+                        shape = shapes[r],
+                        fill = fills[c],
+                        count = 1,
+                        rotationDeg = baseRot + c * rotDir + r * 90f
+                    ).canonical()
+                }
+                val dirWord = if (rotDir == 90f) "oraria (+90°)" else "antioraria (−90°)"
+                grid to "Rotazione $dirWord da sinistra a destra e stile coerente per colonna."
+            }
+            2 -> {
+                // Rule 2: Count progression (1 -> 2 -> 3) across columns + Latin shape per row
+                val grid = (0 until 9).map { idx ->
+                    val r = idx / 3
+                    val c = idx % 3
+                    RavenOption(
+                        shape = shapes[(r + c) % 3],
+                        fill = fills[r],
+                        count = 1 + c,
+                        rotationDeg = 0f
+                    ).canonical()
+                }
+                grid to "Quantità crescente (1 → 2 → 3) lungo le righe e forma distribuita per colonna."
+            }
+            else -> {
+                // Rule 3: Combined Latin shape + 90° column rotation + row fill
+                val grid = (0 until 9).map { idx ->
+                    val r = idx / 3
+                    val c = idx % 3
+                    RavenOption(
+                        shape = shapes[(r + c) % 3],
+                        fill = fills[r],
+                        count = 1,
+                        rotationDeg = baseRot + c * 90f
+                    ).canonical()
+                }
+                grid to "Doppia regola: forma in quadrato latino + rotazione +90° lungo la riga."
+            }
         }
+
         val answer = cells[8]
-        val distractors = mutableListOf<RavenOption>()
-        var guard = 0
-        while (distractors.size < 3 && guard < 40) {
-            guard++
-            val cand = RavenOption(
-                shapeIdx = rng.nextInt(3),
-                count = 1 + rng.nextInt(3),
-                rotationDeg = (rng.nextInt(4) * 45f)
-            )
-            if (cand != answer && cand !in distractors) distractors.add(cand)
+        val distractors = linkedSetOf<RavenOption>()
+
+        // Build plausible, visually distinct distractors that change 1-2 active attributes
+        val candidatePool = mutableListOf<RavenOption>()
+        for (s in shapes) {
+            for (f in fills) {
+                val rots = if (rule == 1 || rule == 3) listOf(0f, 90f, 180f, 270f) else listOf(answer.rotationDeg)
+                val counts = if (rule == 2) listOf(1, 2, 3) else listOf(1)
+                for (rot in rots) {
+                    for (cnt in counts) {
+                        val cand = RavenOption(s, f, cnt, rot).canonical()
+                        if (cand != answer) candidatePool.add(cand)
+                    }
+                }
+            }
         }
-        val allOptions = rng.shuffled(distractors + answer)
+        // Prefer near-miss distractors (differing in 1-2 features) so the human genuinely reasons
+        val nearMiss = rng.shuffled(candidatePool.filter { c ->
+            val diffCount = (if (c.shape != answer.shape) 1 else 0) +
+                (if (c.fill != answer.fill) 1 else 0) +
+                (if (c.count != answer.count) 1 else 0) +
+                (if (c.rotationDeg != answer.rotationDeg) 1 else 0)
+            diffCount in 1..2
+        })
+        for (cand in nearMiss) {
+            distractors.add(cand)
+            if (distractors.size == 3) break
+        }
+        for (cand in rng.shuffled(candidatePool)) {
+            if (distractors.size == 3) break
+            distractors.add(cand)
+        }
+
+        val allOptions = rng.shuffled(distractors.toList() + answer)
         return RavenRound(
             grid = cells.take(8) + null,
             options = allOptions,
-            correctIndex = allOptions.indexOf(answer)
+            correctIndex = allOptions.indexOf(answer),
+            ruleLabelIt = ruleLabel
         )
     }
 
@@ -557,55 +531,193 @@ object CorePuzzleGenerators {
 
     fun generateSequence(level: Int, seed: Int): SequenceRound {
         val rng = Mulberry32(seed)
-        val start = rng.nextInt(2, 12 + level)
-        val step = rng.nextInt(2, 5 + (level / 6).coerceAtMost(8))
-        val quadratic = level >= 10 && rng.nextFloat() < 0.5f
-        val seq = (0..4).map { i ->
-            if (quadratic) start + step * i + i * (i - 1) / 2
-            else start + step * i
+        val families = if (level < 4) listOf(0, 1, 2) else listOf(0, 1, 2, 3, 4)
+        val family = families[rng.nextInt(families.size)]
+
+        val (seq, hint) = when (family) {
+            0 -> {
+                // Constant arithmetic step (ascending or descending)
+                val ascending = rng.nextInt(3) != 0
+                val step = rng.nextInt(3, 7 + (level / 6).coerceAtMost(9))
+                val start = if (ascending) rng.nextInt(4, 24 + level) else rng.nextInt(40 + step * 5, 85 + step * 5)
+                val list = (0..4).map { i -> if (ascending) start + step * i else start - step * i }
+                list to if (ascending) "Passo costante +$step" else "Passo costante −$step"
+            }
+            1 -> {
+                // Increasing differences (+d, +(d+inc), +(d+2*inc)...)
+                val start = rng.nextInt(2, 14 + level / 2)
+                val baseStep = rng.nextInt(2, 6)
+                val inc = rng.nextInt(1, 4)
+                val list = mutableListOf(start)
+                var cur = start
+                for (i in 0..3) {
+                    cur += baseStep + i * inc
+                    list.add(cur)
+                }
+                list to "Differenze crescenti (+$baseStep, +${baseStep + inc}, +${baseStep + 2 * inc}…)"
+            }
+            2 -> {
+                // Alternating two-step rule (+a, -b, +a, -b)
+                val add = rng.nextInt(5, 13 + (level / 8).coerceAtMost(8))
+                val sub = rng.nextInt(2, (add - 2).coerceAtLeast(3))
+                val start = rng.nextInt(6, 25)
+                val list = mutableListOf(start)
+                var cur = start
+                for (i in 0..3) {
+                    cur += if (i % 2 == 0) add else -sub
+                    list.add(cur)
+                }
+                list to "Regola alternata: +$add, poi −$sub"
+            }
+            3 -> {
+                // Multiplicative / Affine (x2 or x2 + k)
+                val start = rng.nextInt(2, 6)
+                val offset = rng.nextInt(0, 4)
+                val list = mutableListOf(start)
+                var cur = start
+                repeat(4) {
+                    cur = cur * 2 + offset
+                    list.add(cur)
+                }
+                val ruleStr = if (offset == 0) "Raddoppio costante (×2)" else "Raddoppio con scarto (×2 + $offset)"
+                list to ruleStr
+            }
+            else -> {
+                // Fibonacci-like sum of previous two terms
+                val a = rng.nextInt(2, 8)
+                val b = rng.nextInt(3, 10)
+                val list = mutableListOf(a, b)
+                repeat(3) {
+                    list.add(list[list.lastIndex] + list[list.lastIndex - 1])
+                }
+                list to "Somma dei due numeri precedenti (stile Fibonacci)"
+            }
         }
+
         val answer = seq.last()
         val shown = seq.dropLast(1).map { it.toString() }
-        val opts = rng.shuffled(
-            listOf(answer, answer + step, (answer - 2).coerceAtLeast(1), answer + 3).distinct().let { list ->
-                if (list.size == 4) list else listOf(answer, answer + 2, answer + 5, answer - 1)
-            }
-        ).map { it.toString() }
+        val distractorSet = linkedSetOf<Int>()
+        val deltaCandidates = rng.shuffled(listOf(-6, -4, -3, -2, -1, 1, 2, 3, 4, 6, 8, -8))
+        for (d in deltaCandidates) {
+            val cand = answer + d
+            if (cand != answer && cand > 0) distractorSet.add(cand)
+            if (distractorSet.size == 3) break
+        }
+        var fallback = 1
+        while (distractorSet.size < 3) {
+            val cand = answer + fallback
+            if (cand != answer) distractorSet.add(cand)
+            fallback++
+        }
+        val opts = rng.shuffled(distractorSet.toList() + answer).map { it.toString() }
         return SequenceRound(
             items = shown,
             options = opts,
             correctIndex = opts.indexOf(answer.toString()),
-            hintIt = if (quadratic) "Progressione con incremento crescente" else "Passo costante +$step"
+            hintIt = hint
         )
     }
 
-    data class FoldingRound(
-        val netLabels: List<String>, // 6 faces of cross net: Top, Left, Center, Right, Bottom, FarBottom
-        val askFace: String,
-        val correctOpposite: String,
-        val options: List<String>
+    private data class CubeNetTemplate(
+        val nameIt: String,
+        val coords: List<Pair<Int, Int>>, // 6 (row, col) cells
+        val oppositePairs: List<Pair<Int, Int>> // 3 mathematically verified opposite face index pairs
+    )
+
+    // 5 geometrically distinct 3D-verified cube hexomino nets
+    private val cubeNetTemplates = listOf(
+        CubeNetTemplate(
+            nameIt = "Croce (1-4-1)",
+            coords = listOf(0 to 1, 1 to 0, 1 to 1, 1 to 2, 2 to 1, 3 to 1),
+            oppositePairs = listOf(0 to 4, 1 to 3, 2 to 5)
+        ),
+        CubeNetTemplate(
+            nameIt = "T-Sfalsata",
+            coords = listOf(0 to 0, 1 to 0, 1 to 1, 1 to 2, 1 to 3, 2 to 2),
+            oppositePairs = listOf(0 to 5, 1 to 3, 2 to 4)
+        ),
+        CubeNetTemplate(
+            nameIt = "Scala Z (1-3-2)",
+            coords = listOf(0 to 0, 1 to 0, 1 to 1, 1 to 2, 2 to 2, 2 to 3),
+            oppositePairs = listOf(0 to 4, 1 to 3, 2 to 5)
+        ),
+        CubeNetTemplate(
+            nameIt = "Serpentina (2-2-2)",
+            coords = listOf(0 to 0, 0 to 1, 1 to 1, 1 to 2, 2 to 2, 2 to 3),
+            oppositePairs = listOf(0 to 3, 1 to 4, 2 to 5)
+        ),
+        CubeNetTemplate(
+            nameIt = "Doppia Ala (2-3-1)",
+            coords = listOf(0 to 0, 0 to 1, 1 to 1, 1 to 2, 1 to 3, 2 to 1),
+            oppositePairs = listOf(0 to 3, 1 to 5, 2 to 4)
+        )
     )
 
     fun generatePatternFolding(level: Int, seed: Int): FoldingRound {
         val rng = Mulberry32(seed)
         val symbolPool = listOf("▲", "●", "◆", "★", "■", "✚", "❖", "⬟")
         val faces = rng.shuffled(symbolPool).take(6)
-        // Standard cross net: 0=Top, 1=Left, 2=Center, 3=Right, 4=Bottom, 5=FarBottom
-        // Opposites: (0 <-> 4), (1 <-> 3), (2 <-> 5)
-        val pairs = listOf(0 to 4, 1 to 3, 2 to 5)
-        val chosenPair = rng.pick(pairs)
-        val flip = rng.nextFloat() < 0.5f
+
+        val templatePool = if (level <= 2) cubeNetTemplates.take(3) else cubeNetTemplates
+        val template = rng.pick(templatePool)
+
+        // Apply random 0/90/180/270° 2D rotation to the entire net (preserves 3D opposites!)
+        val quarterTurns = rng.nextInt(4)
+        var rotated = template.coords
+        repeat(quarterTurns) {
+            rotated = rotated.map { (r, c) -> c to -r }
+        }
+        val minR = rotated.minOf { it.first }
+        val minC = rotated.minOf { it.second }
+        val normalized = rotated.map { (r, c) -> (r - minR) to (c - minC) }
+        val rows = normalized.maxOf { it.first } + 1
+        val cols = normalized.maxOf { it.second } + 1
+
+        val tiles = normalized.mapIndexed { idx, (r, c) -> CubeNetTile(r, c, faces[idx]) }
+
+        val chosenPair = rng.pick(template.oppositePairs)
+        val flip = rng.nextInt(2) == 0
         val askIdx = if (flip) chosenPair.first else chosenPair.second
         val oppIdx = if (flip) chosenPair.second else chosenPair.first
         val askFace = faces[askIdx]
         val oppFace = faces[oppIdx]
         val distractors = rng.shuffled(faces.filter { it != askFace && it != oppFace }).take(3)
+
         return FoldingRound(
-            netLabels = faces,
+            rows = rows,
+            cols = cols,
+            tiles = tiles,
             askFace = askFace,
             correctOpposite = oppFace,
-            options = rng.shuffled(distractors + oppFace)
+            options = rng.shuffled(distractors + oppFace),
+            netNameIt = template.nameIt
         )
+    }
+
+    fun generateDualNBack(level: Int, seed: Int): DualNBackRound {
+        val rng = Mulberry32(seed)
+        val nBack = when {
+            level <= 3 -> 1
+            level <= 24 -> 2
+            else -> 3
+        }
+        val symbols = listOf("▲", "●", "◆", "★", "■", "✚")
+        val totalSteps = 12 + nBack
+        val steps = mutableListOf<DualNBackStep>()
+        repeat(totalSteps) { i ->
+            val pos = if (i >= nBack && rng.nextFloat() < 0.34f) {
+                steps[i - nBack].cellIndex
+            } else {
+                rng.nextInt(9)
+            }
+            val sym = if (i >= nBack && rng.nextFloat() < 0.34f) {
+                steps[i - nBack].symbol
+            } else {
+                rng.pick(symbols)
+            }
+            steps.add(DualNBackStep(pos, sym))
+        }
+        return DualNBackRound(nBack = nBack, steps = steps)
     }
 
     data class SubitizingRound(val dots: List<Pair<Float, Float>>, val count: Int, val options: List<Int>)
@@ -625,10 +737,11 @@ object CorePuzzleGenerators {
                 pts.add(x to y)
             }
         }
+        val actualCount = pts.size
         val opts = rng.shuffled(
-            listOf(count, count + 1, (count - 1).coerceAtLeast(2), count + 2).distinct()
+            listOf(actualCount, actualCount + 1, (actualCount - 1).coerceAtLeast(2), actualCount + 2).distinct()
         )
-        return SubitizingRound(dots = pts, count = pts.size, options = opts)
+        return SubitizingRound(dots = pts, count = actualCount, options = opts)
     }
 
     data class LightMatrixRound(val gridSize: Int, val litCells: Set<Int>, val previewMs: Long)
@@ -716,3 +829,4 @@ object CorePuzzleGenerators {
         return nodes
     }
 }
+

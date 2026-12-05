@@ -59,8 +59,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.model.AGE_COHORTS
 import com.example.engine.CorePuzzleGenerators
-import com.example.engine.ExpressiveFaceGenerator
-import com.example.ui.components.ExpressiveFaceCanvas
+import com.example.engine.SocialScenarioEngine
 import com.example.ui.theme.LocalPillarColors
 import kotlinx.coroutines.delay
 
@@ -574,43 +573,49 @@ fun InitialCalibrationDialog(
                     }
 
                     4 -> {
-                        // Micro-challenge 4: Empathy Expressive Face
-                        val round = remember {
-                            ExpressiveFaceGenerator.generateRound(level = 1, seed = 4049, eyesOnlyMode = false, zenMode = true)
+                        // Micro-challenge 4: Real-life Social Empathy micro-scenario
+                        val scenario = remember {
+                            SocialScenarioEngine.selectRoundScenarios(level = 1, seed = 4049, count = 1).first()
                         }
                         Text(
-                            text = "Pilastro 4 • Empatia: quale emozione esprime questo volto?",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "Pilastro 4 • Empatia: ${scenario.contextIt}",
+                            style = MaterialTheme.typography.titleSmall,
                             color = pillars.empathy
                         )
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ExpressiveFaceCanvas(
-                                spec = round.target,
-                                eyesOnlyMode = false,
-                                showCueHighlights = false
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = scenario.quoteIt,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            round.options.chunked(2).forEach { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    pair.forEach { opt ->
-                                        Button(
-                                            onClick = {
-                                                empathyScore = if (opt.id == round.target.id) 84 else 52
-                                                val avgPillar = (logicScore + memoryScore + reflexScore + empathyScore) / 4
-                                                val speedIdx = (avgPillar * 7 + (1100 - avgRtMs.toInt()) / 4).coerceIn(320, 860)
-                                                onCompleteCalibration(logicScore, memoryScore, reflexScore, empathyScore, speedIdx)
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                        ) {
-                                            Text(opt.labelIt, maxLines = 1)
+                            scenario.options.forEachIndexed { optIdx, opt ->
+                                Button(
+                                    onClick = {
+                                        empathyScore = when {
+                                            optIdx == scenario.bestIndex -> 86
+                                            opt.score >= 50 -> 66
+                                            else -> 50
                                         }
-                                    }
+                                        val avgPillar = (logicScore + memoryScore + reflexScore + empathyScore) / 4
+                                        val speedIdx = (avgPillar * 7 + (1100 - avgRtMs.toInt()) / 4).coerceIn(320, 860)
+                                        onCompleteCalibration(logicScore, memoryScore, reflexScore, empathyScore, speedIdx)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = opt.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(vertical = 2.dp)
+                                    )
                                 }
                             }
                         }

@@ -72,8 +72,8 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         id = "raven-matrix",
         titleIt = "Matrici Astratte",
         pillar = CognitivePillar.LOGIC,
-        shortDescIt = "Completa lo schema visuo-geometrico 3×3",
-        microTutorialIt = "Osserva la regola per righe e colonne e scegli il tassello mancante.",
+        shortDescIt = "Regole di distribuzione, rotazione e riempimento 3×3",
+        microTutorialIt = "Osserva la regola per righe e colonne (forma, stile o rotazione) e scegli l'unico tassello coerente.",
         neuroTag = "Ragionamento Fluido • DLPFC",
         supportsZenMode = true
     ),
@@ -81,8 +81,8 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         id = "abstract-sequences",
         titleIt = "Sequenze Nascoste",
         pillar = CognitivePillar.LOGIC,
-        shortDescIt = "Scopri la regola della serie simbolica",
-        microTutorialIt = "Individua la progressione logica e seleziona l'elemento successivo.",
+        shortDescIt = "Progressioni aritmetiche, alternate, geometriche e Fibonacci",
+        microTutorialIt = "Individua la regola logica della serie numerica e seleziona l'elemento successivo.",
         neuroTag = "Induzione Regole • Frontale",
         supportsZenMode = true
     ),
@@ -90,8 +90,8 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         id = "pattern-folding",
         titleIt = "Piegamento 3D",
         pillar = CognitivePillar.LOGIC,
-        shortDescIt = "Rotazione mentale e facce opposte del cubo",
-        microTutorialIt = "Immagina di chiudere la rete piana in un cubo e indica la faccia opposta.",
+        shortDescIt = "5 sviluppi piani del cubo ruotati: trova la faccia opposta",
+        microTutorialIt = "Immagina di chiudere lo sviluppo piano in un cubo 3D e indica quale faccia finisce opposta a quella evidenziata.",
         neuroTag = "Rotazione Spaziale • Parietale",
         supportsZenMode = true
     ),
@@ -118,8 +118,8 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         id = "n-back",
         titleIt = "Doppia Traccia",
         pillar = CognitivePillar.MEMORY,
-        shortDescIt = "Aggiornamento continuo N-Back",
-        microTutorialIt = "Tocca UGUALE se il simbolo coincide con quello visto N passi fa.",
+        shortDescIt = "Vero Dual N-Back: posizione + simbolo (1/2/3-Back)",
+        microTutorialIt = "Premi POSIZIONE se la cella accesa coincide con N passi fa, SIMBOLO se coincide il simbolo, o entrambi!",
         neuroTag = "Memoria di Lavoro • Prefrontale",
         supportsZenMode = false
     ),
@@ -178,44 +178,7 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         neuroTag = "Flessibilità Attentiva • Frontale",
         supportsZenMode = true
     ),
-    // --- EMPATHY / MIRROR (4 Core) ---
-    GameDefinition(
-        id = "kinetic-mirror",
-        titleIt = "Specchio Visuo-Motorio",
-        pillar = CognitivePillar.EMPATHY,
-        shortDescIt = "Coordinazione speculare orizzontale",
-        microTutorialIt = "Replica la cella esatta RIFLESSA allo specchio rispetto all'asse centrale.",
-        neuroTag = "Sistema Specchio • Premotoria",
-        supportsZenMode = true
-    ),
-    GameDefinition(
-        id = "emotional-resonance",
-        titleIt = "Sintonia Emotiva",
-        pillar = CognitivePillar.EMPATHY,
-        shortDescIt = "Micro-espressioni complete + indizi guidati",
-        microTutorialIt = "Osserva occhi, sopracciglia e bocca e riconosci l'emozione. Dopo ogni risposta vedrai i 2 indizi chiave.",
-        neuroTag = "Riconoscimento Affettivo • Insula",
-        supportsZenMode = true
-    ),
-    GameDefinition(
-        id = "rhythm-mirror",
-        titleIt = "Sincronia Ritmica",
-        pillar = CognitivePillar.EMPATHY,
-        shortDescIt = "Ascolta e riproduci il ritmo neurale",
-        microTutorialIt = "Osserva il battito luminoso e ripeti la cadenza con lo stesso ritmo.",
-        neuroTag = "Sincronia Temporale • Cervelletto",
-        supportsZenMode = false
-    ),
-    GameDefinition(
-        id = "mind-eyes",
-        titleIt = "Oltre lo Sguardo",
-        pillar = CognitivePillar.EMPATHY,
-        shortDescIt = "Stati mentali dalla regione oculare (RMET)",
-        microTutorialIt = "Leggi tensione palpebrale, pupille e sopracciglia con feedback didattico immediato.",
-        neuroTag = "Teoria della Mente • STS",
-        supportsZenMode = true
-    ),
-    // --- EXTRA BONUS • ANTEPRIMA PREMIUM (2 Bonus) ---
+    // --- EMPATHY & PRACTICAL HIGH-VALUE GAMES ---
     GameDefinition(
         id = "neural-circuit",
         titleIt = "Circuito Sinaptico",
@@ -345,6 +308,72 @@ data class DailyStat(
 ) {
     val completedRingsCount: Int
         get() = listOf(logicCompleted, memoryCompleted, reflexCompleted, empathyCompleted).count { it }
+}
+
+enum class BadgeTier(val labelIt: String) {
+    BRONZE("Bronzo"),
+    SILVER("Argento"),
+    GOLD("Oro"),
+    PLATINUM("Platino");
+
+    companion object {
+        fun fromRaw(raw: String?): BadgeTier =
+            entries.firstOrNull { it.name == raw } ?: BRONZE
+    }
+}
+
+enum class BadgeCategory(val labelIt: String) {
+    STREAK("Costanza"),
+    PRECISION("Precisione"),
+    EXPLORER("Esplorazione"),
+    MASTERY("Maestria");
+
+    companion object {
+        fun fromRaw(raw: String?): BadgeCategory =
+            entries.firstOrNull { it.name == raw } ?: MASTERY
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class UserBadge(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val badgeId: String = "",
+    val titleIt: String = "",
+    val tier: String = BadgeTier.BRONZE.name,
+    val category: String = BadgeCategory.MASTERY.name,
+    val milestoneValue: Int = 0,
+    @ServerTimestamp val unlockedAt: Timestamp? = null
+) {
+    fun tierEnum(): BadgeTier = BadgeTier.fromRaw(tier)
+    fun categoryEnum(): BadgeCategory = BadgeCategory.fromRaw(category)
+}
+
+enum class FeedbackCategory(val labelIt: String, val shortLabelIt: String) {
+    BUG("Segnala un problema", "Bug"),
+    IMPROVEMENT("Suggerisci miglioramento", "Miglioramento"),
+    OTHER("Altro feedback", "Altro");
+
+    companion object {
+        fun fromRaw(raw: String?): FeedbackCategory =
+            entries.firstOrNull { it.name == raw } ?: IMPROVEMENT
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class UserFeedback(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val category: String = FeedbackCategory.IMPROVEMENT.name,
+    val message: String = "",
+    val appVersion: String = "1.0",
+    val status: String = "NEW",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun categoryEnum(): FeedbackCategory = FeedbackCategory.fromRaw(category)
 }
 
 data class DuelChallenge(

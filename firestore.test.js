@@ -81,6 +81,30 @@ function validDailyStatPayload(uid, dateKey = "2026-11-26", ts = new Date(Date.n
   };
 }
 
+function validBadgePayload(uid, badgeId = "first_spark", ts = new Date(Date.now() - 1000)) {
+  return {
+    userId: uid,
+    badgeId,
+    titleIt: "Prima Scintilla",
+    tier: "BRONZE",
+    category: "EXPLORER",
+    milestoneValue: 1,
+    unlockedAt: ts,
+  };
+}
+
+function validFeedbackPayload(uid, ts = new Date(Date.now() - 1000)) {
+  return {
+    userId: uid,
+    displayName: "Giulia",
+    category: "IMPROVEMENT",
+    message: "Sarebbe utile avere una vista dedicata per tablet!",
+    appVersion: "1.0",
+    status: "NEW",
+    createdAt: ts,
+  };
+}
+
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
@@ -116,6 +140,21 @@ test("Unauthenticated user: denied all reads and writes", async () => {
   );
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).collection("dailyStats").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("badges").get()
+  );
+  await assertFails(
+    unauthDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("first_spark")
+      .set(validBadgePayload(ALICE_UID))
+  );
+  await assertFails(unauthDb.collection("feedback").get());
+  await assertFails(
+    unauthDb.collection("feedback").doc("fb_1").set(validFeedbackPayload(ALICE_UID))
   );
 });
 
@@ -206,6 +245,12 @@ test("Cross-user isolation: Bob cannot read, write, or delete Alice's profile, s
       .collection("dailyStats")
       .doc("2026-11-26")
       .set(validDailyStatPayload(ALICE_UID));
+    await db
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("first_spark")
+      .set(validBadgePayload(ALICE_UID));
   });
 
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
@@ -219,6 +264,21 @@ test("Cross-user isolation: Bob cannot read, write, or delete Alice's profile, s
     bobDb.collection("users").doc(ALICE_UID).collection("sessions").doc("sess_2").set(validSessionPayload(BOB_UID))
   );
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("dailyStats").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("badges").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("badges").doc("first_spark").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("week_streak")
+      .set(validBadgePayload(BOB_UID, "week_streak"))
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("badges").doc("first_spark").delete()
+  );
 });
 
 test("TrainingSession: owner can create, list (including empty), and delete; updates & extra id field denied", async () => {
@@ -299,4 +359,158 @@ test("DailyStat: owner can create, list, update rings/totals, and delete; date m
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("dailyStats").doc("2026-11-26").delete()
   );
+});
+
+test("UserBadge: owner can list (including empty), create, get, and delete; updates, mismatches, ghost fields, and invalid enums denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  // Empty subcollection list matching Kotlin repository query succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("badges").orderBy("unlockedAt", "desc").get()
+  );
+
+  // Valid create succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("first_spark")
+      .set(validBadgePayload(ALICE_UID, "first_spark"))
+  );
+
+  // Owner get succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("badges").doc("first_spark").get()
+  );
+
+  // Immutable once earned: update denied
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("first_spark")
+      .update({ tier: "PLATINUM" })
+  );
+
+  // Reject extra @DocumentId 'id' or ghost field
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("week_streak")
+      .set({ ...validBadgePayload(ALICE_UID, "week_streak"), id: "week_streak" })
+  );
+
+  // Reject badgeId mismatch with document ID
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("week_streak")
+      .set(validBadgePayload(ALICE_UID, "first_spark"))
+  );
+
+  // Reject invalid tier enum
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("level_5")
+      .set({ ...validBadgePayload(ALICE_UID, "level_5"), tier: "DIAMOND" })
+  );
+
+  // Reject tampered future unlockedAt timestamp
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("badges")
+      .doc("speed_750")
+      .set(validBadgePayload(ALICE_UID, "speed_750", new Date(Date.now() + 60000)))
+  );
+
+  // Owner GDPR delete succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("badges").doc("first_spark").delete()
+  );
+});
+
+test("UserFeedback: authenticated user can create, get, list own (filtered), and delete; unfiltered list, cross-user access, updates, and invalid payloads denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Valid create succeeds
+  await assertSucceeds(
+    aliceDb.collection("feedback").doc("fb_1").set(validFeedbackPayload(ALICE_UID))
+  );
+
+  // Owner get succeeds
+  await assertSucceeds(aliceDb.collection("feedback").doc("fb_1").get());
+
+  // Filtered list matching Kotlin GDPR query succeeds
+  await assertSucceeds(
+    aliceDb.collection("feedback").where("userId", "==", ALICE_UID).get()
+  );
+
+  // Unfiltered list on top-level collection must fail
+  await assertFails(aliceDb.collection("feedback").get());
+
+  // Cross-user read, filtered query on Alice, spoofed create, and delete must fail
+  await assertFails(bobDb.collection("feedback").doc("fb_1").get());
+  await assertFails(bobDb.collection("feedback").where("userId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("feedback").doc("fb_spoof").set(validFeedbackPayload(ALICE_UID)));
+  await assertFails(bobDb.collection("feedback").doc("fb_1").delete());
+
+  // Immutable: update denied even for owner
+  await assertFails(
+    aliceDb.collection("feedback").doc("fb_1").update({ message: "Modificato dopo invio" })
+  );
+
+  // Reject too-short message (< 5 chars)
+  await assertFails(
+    aliceDb.collection("feedback").doc("fb_short").set({
+      ...validFeedbackPayload(ALICE_UID),
+      message: "Ciao",
+    })
+  );
+
+  // Reject invalid category
+  await assertFails(
+    aliceDb.collection("feedback").doc("fb_bad_cat").set({
+      ...validFeedbackPayload(ALICE_UID),
+      category: "SPAM",
+    })
+  );
+
+  // Reject spoofed status != NEW
+  await assertFails(
+    aliceDb.collection("feedback").doc("fb_bad_status").set({
+      ...validFeedbackPayload(ALICE_UID),
+      status: "RESOLVED",
+    })
+  );
+
+  // Reject extra ghost field / @DocumentId id
+  await assertFails(
+    aliceDb.collection("feedback").doc("fb_extra").set({
+      ...validFeedbackPayload(ALICE_UID),
+      id: "fb_extra",
+    })
+  );
+
+  // Reject future timestamp tampering
+  await assertFails(
+    aliceDb
+      .collection("feedback")
+      .doc("fb_future")
+      .set(validFeedbackPayload(ALICE_UID, new Date(Date.now() + 60000)))
+  );
+
+  // Owner GDPR delete succeeds
+  await assertSucceeds(aliceDb.collection("feedback").doc("fb_1").delete());
 });

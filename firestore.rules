@@ -49,6 +49,18 @@ service cloud.firestore {
       return val in ['LOGIC', 'MEMORY', 'REFLEX', 'EMPATHY'];
     }
 
+    function isValidBadgeTier(val) {
+      return val in ['BRONZE', 'SILVER', 'GOLD', 'PLATINUM'];
+    }
+
+    function isValidBadgeCategory(val) {
+      return val in ['STREAK', 'PRECISION', 'EXPLORER', 'MASTERY'];
+    }
+
+    function isValidFeedbackCategory(val) {
+      return val in ['BUG', 'IMPROVEMENT', 'OTHER'];
+    }
+
     // --- Entity Validation Blueprints ---
 
     function isValidUserProfile(data, userId) {
@@ -114,6 +126,32 @@ service cloud.firestore {
         data.avgAccuracy is int && data.avgAccuracy >= 0 && data.avgAccuracy <= 100 &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserBadge(data, userId, badgeId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.badgeId is string &&
+        data.badgeId == badgeId &&
+        data.badgeId.size() >= 2 && data.badgeId.size() <= 40 &&
+        isValidId(data.badgeId) &&
+        data.titleIt is string && data.titleIt.size() >= 1 && data.titleIt.size() <= 60 &&
+        data.tier is string && isValidBadgeTier(data.tier) &&
+        data.category is string && isValidBadgeCategory(data.category) &&
+        data.milestoneValue is int && data.milestoneValue >= 0 && data.milestoneValue <= 100000 &&
+        data.unlockedAt is timestamp && data.unlockedAt <= request.time;
+    }
+
+    function isValidUserFeedback(data) {
+      return data.userId is string &&
+        data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+        data.category is string && isValidFeedbackCategory(data.category) &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1000 &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 30 &&
+        data.status is string && data.status == 'NEW' &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     // --- Collection Rules ---
@@ -226,6 +264,49 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidDateKey(dateId);
       }
+
+      match /badges/{badgeId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(badgeId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(badgeId) &&
+          incoming().keys().hasAll([
+            'userId', 'badgeId', 'titleIt', 'tier', 'category', 'milestoneValue', 'unlockedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'badgeId', 'titleIt', 'tier', 'category', 'milestoneValue', 'unlockedAt'
+          ]) &&
+          isValidUserBadge(incoming(), userId, badgeId);
+
+        // Unlocked badges are immutable once earned
+        allow update: if false;
+
+        // Owner can delete badges (e.g., GDPR full data reset)
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(badgeId);
+      }
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'category', 'message', 'appVersion', 'status', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'category', 'message', 'appVersion', 'status', 'createdAt'
+        ]) &&
+        isValidUserFeedback(incoming());
+
+      // Feedback submissions are immutable once sent
+      allow update: if false;
+
+      // Author can delete their own feedback (e.g., GDPR full data reset)
+      allow delete: if isSignedIn() && isValidId(feedbackId) && existing().userId == request.auth.uid;
     }
   }
 }

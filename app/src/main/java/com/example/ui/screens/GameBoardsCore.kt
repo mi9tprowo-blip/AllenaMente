@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,14 +13,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,22 +34,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.engine.CorePuzzleGenerators
-import com.example.engine.Mulberry32
+import com.example.engine.RavenFill
 import com.example.engine.RavenOption
+import com.example.engine.RavenShape
 import com.example.engine.SoundSynthEngine
 import com.example.ui.theme.LocalPillarColors
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 /**
- * Dispatcher routing every one of the 18 games to its real playable Compose board!
+ * Dispatcher routing every one of the 17 curated human-first games to its playable Compose board.
  */
 @Composable
 fun GameBoardDispatcher(
@@ -69,23 +72,19 @@ fun GameBoardDispatcher(
         "social-empathy-lab" -> SocialEmpathyBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "quick-math" -> QuickMathBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
         "verbal-compass" -> VerbalCompassBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
-        "emotional-resonance" -> ExpressiveFaceGameBoard(level, seed, eyesOnlyMode = false, zenMode, soundEnabled, nightCalm, onCompleted)
-        "mind-eyes" -> ExpressiveFaceGameBoard(level, seed, eyesOnlyMode = true, zenMode, soundEnabled, nightCalm, onCompleted)
         "raven-matrix" -> RavenMatrixBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "abstract-sequences" -> SequenceBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "pattern-folding" -> PatternFoldingBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "subitizing" -> SubitizingBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "light-matrix" -> LightMatrixBoard(level, seed, zenMode, soundEnabled, nightCalm, onCompleted)
-        "n-back" -> NBackBoard(level, seed, soundEnabled, nightCalm, onCompleted)
+        "n-back" -> DualNBackBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "digit-span" -> DigitSpanBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "hippocampus-maze" -> MazeMemoryBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "impulse-inhibition" -> ImpulseInhibitionBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "dynamic-stroop" -> DynamicStroopBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "multi-tracking" -> MultiTrackingBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "trail-making" -> TrailMakingBoard(level, seed, soundEnabled, nightCalm, onCompleted)
-        "kinetic-mirror" -> KineticMirrorBoard(level, seed, soundEnabled, nightCalm, onCompleted)
-        "rhythm-mirror" -> RhythmMirrorBoard(level, seed, soundEnabled, nightCalm, onCompleted)
-        else -> SequenceBoard(level, seed, soundEnabled, nightCalm, onCompleted)
+        else -> QuickMathBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
     }
 }
 
@@ -97,49 +96,113 @@ private fun RavenMatrixBoard(level: Int, seed: Int, sound: Boolean, night: Boole
     var correct by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var pickedOpt by remember { mutableStateOf<Int?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateRavenMatrix(level, seed + idx * 131) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    LaunchedEffect(pickedOpt) {
+        if (pickedOpt != null) {
+            delay(1050)
+            if (idx + 1 >= rounds) {
+                onDone(correct * 230 + 90, (correct * 100) / rounds, (rtSum / rounds).toInt())
+            } else {
+                idx++
+                pickedOpt = null
+                startMs = System.currentTimeMillis()
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Matrice ${idx + 1}/$rounds — Trova il tassello mancante", style = MaterialTheme.typography.titleSmall, color = pillars.logic)
         Column(modifier = Modifier.fillMaxWidth(0.84f).aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (r in 0..2) {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (c in 0..2) {
                         val cell = round.grid[r * 3 + c]
+                        val revealAnswer = cell == null && pickedOpt != null
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (cell == null) pillars.logic.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (cell == null) pillars.logic else MaterialTheme.colorScheme.outlineVariant),
+                            color = when {
+                                revealAnswer -> pillars.success.copy(alpha = 0.18f)
+                                cell == null -> pillars.logic.copy(alpha = 0.14f)
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                if (cell == null) 1.5.dp else 1.dp,
+                                when {
+                                    revealAnswer -> pillars.success
+                                    cell == null -> pillars.logic
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
                             modifier = Modifier.weight(1f).fillMaxSize()
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                if (cell != null) RavenGlyph(cell, pillars.logic)
-                                else Text("?", style = MaterialTheme.typography.headlineMedium, color = pillars.logic)
+                                when {
+                                    cell != null -> RavenGlyph(cell, pillars.logic)
+                                    revealAnswer -> RavenGlyph(round.options[round.correctIndex], pillars.success)
+                                    else -> Text("?", style = MaterialTheme.typography.headlineMedium, color = pillars.logic)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        if (pickedOpt != null) {
+            val isOk = pickedOpt == round.correctIndex
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = (if (isOk) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = (if (isOk) "Esatto! " else "Regola: ") + round.ruleLabelIt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             round.options.forEachIndexed { optIdx, opt ->
+                val revealed = pickedOpt != null
+                val isCorrect = optIdx == round.correctIndex
+                val isSelected = pickedOpt == optIdx
+                val borderColor = when {
+                    revealed && isCorrect -> pillars.success
+                    revealed && isSelected && !isCorrect -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                }
+                val bgColor = when {
+                    revealed && isCorrect -> pillars.success.copy(alpha = 0.16f)
+                    revealed && isSelected && !isCorrect -> MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                    else -> MaterialTheme.colorScheme.surface
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                    color = bgColor,
+                    border = BorderStroke(if (revealed && (isCorrect || isSelected)) 2.dp else 1.5.dp, borderColor),
                     modifier = Modifier
                         .weight(1f)
-                        .height(68.dp)
-                        .clickable {
-                            rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 12000L)
+                        .height(72.dp)
+                        .clickable(enabled = pickedOpt == null) {
+                            rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 15000L)
+                            pickedOpt = optIdx
                             if (optIdx == round.correctIndex) {
-                                correct++; SoundSynthEngine.playCorrect(sound, night)
-                            } else SoundSynthEngine.playError(sound, night)
-                            if (idx + 1 >= rounds) onDone(correct * 230 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                            else { idx++; startMs = System.currentTimeMillis() }
+                                correct++
+                                SoundSynthEngine.playCorrect(sound, night)
+                            } else {
+                                SoundSynthEngine.playError(sound, night)
+                            }
                         }
                 ) {
-                    Box(contentAlignment = Alignment.Center) { RavenGlyph(opt, MaterialTheme.colorScheme.primary) }
+                    Box(contentAlignment = Alignment.Center) {
+                        RavenGlyph(opt, if (revealed && isCorrect) pillars.success else MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -148,31 +211,86 @@ private fun RavenMatrixBoard(level: Int, seed: Int, sound: Boolean, night: Boole
 
 @Composable
 private fun RavenGlyph(opt: RavenOption, accent: Color) {
-    Canvas(modifier = Modifier.size(46.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.28f
-        rotate(opt.rotationDeg, pivot = Offset(cx, cy)) {
-            when (opt.shapeIdx) {
-                0 -> drawCircle(accent, r, Offset(cx, cy))
-                1 -> {
-                    val p = Path().apply {
-                        moveTo(cx, cy - r); lineTo(cx + r, cy + r); lineTo(cx - r, cy + r); close()
-                    }
-                    drawPath(p, accent)
-                }
-                else -> {
-                    val p = Path().apply {
-                        moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close()
-                    }
-                    drawPath(p, accent)
-                }
+    Canvas(modifier = Modifier.size(54.dp)) {
+        val w = size.width
+        val h = size.height
+        val positions: List<Pair<Offset, Float>> = when (opt.count) {
+            1 -> listOf(Offset(w / 2f, h / 2f) to (size.minDimension * 0.34f))
+            2 -> listOf(
+                Offset(w * 0.30f, h / 2f) to (size.minDimension * 0.21f),
+                Offset(w * 0.70f, h / 2f) to (size.minDimension * 0.21f)
+            )
+            else -> listOf(
+                Offset(w * 0.50f, h * 0.27f) to (size.minDimension * 0.18f),
+                Offset(w * 0.27f, h * 0.71f) to (size.minDimension * 0.18f),
+                Offset(w * 0.73f, h * 0.71f) to (size.minDimension * 0.18f)
+            )
+        }
+        positions.forEach { (center, radius) ->
+            drawDirectionalRavenShape(opt.shape, opt.fill, center, radius, opt.rotationDeg, accent)
+        }
+    }
+}
+
+private fun DrawScope.drawDirectionalRavenShape(
+    shape: RavenShape,
+    fill: RavenFill,
+    center: Offset,
+    r: Float,
+    rotationDeg: Float,
+    accent: Color
+) {
+    val cx = center.x
+    val cy = center.y
+    val stroke = Stroke(width = (r * 0.20f).coerceIn(2.2f, 5f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    rotate(rotationDeg, pivot = center) {
+        val path = when (shape) {
+            RavenShape.ARROW -> Path().apply {
+                // Crisp upward arrow (100% asymmetric under 90° rotations)
+                moveTo(cx, cy - r)
+                lineTo(cx + r * 0.85f, cy - r * 0.05f)
+                lineTo(cx + r * 0.34f, cy - r * 0.05f)
+                lineTo(cx + r * 0.34f, cy + r * 0.92f)
+                lineTo(cx - r * 0.34f, cy + r * 0.92f)
+                lineTo(cx - r * 0.34f, cy - r * 0.05f)
+                lineTo(cx - r * 0.85f, cy - r * 0.05f)
+                close()
+            }
+            RavenShape.TRIANGLE -> Path().apply {
+                // Tall acute isosceles pointer triangle
+                moveTo(cx, cy - r)
+                lineTo(cx + r * 0.86f, cy + r * 0.82f)
+                lineTo(cx - r * 0.86f, cy + r * 0.82f)
+                close()
+            }
+            RavenShape.FLAG -> Path().apply {
+                // Asymmetric L-flag pointing right & up
+                moveTo(cx - r * 0.65f, cy - r * 0.92f)
+                lineTo(cx + r * 0.85f, cy - r * 0.38f)
+                lineTo(cx - r * 0.22f, cy + r * 0.18f)
+                lineTo(cx - r * 0.22f, cy + r * 0.92f)
+                lineTo(cx - r * 0.65f, cy + r * 0.92f)
+                close()
+            }
+            RavenShape.SEMICIRCLE -> Path().apply {
+                // Half-moon dome facing up (unmistakably directional)
+                arcTo(
+                    rect = androidx.compose.ui.geometry.Rect(cx - r, cy - r * 0.65f, cx + r, cy + r * 1.35f),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 180f,
+                    forceMoveTo = true
+                )
+                close()
             }
         }
-        // Small count pips at bottom
-        for (i in 0 until opt.count) {
-            val px = cx + (i - (opt.count - 1) / 2f) * 11f
-            drawCircle(accent, radius = 3.5f, center = Offset(px, size.height - 6f))
+        when (fill) {
+            RavenFill.SOLID -> drawPath(path, accent)
+            RavenFill.OUTLINE -> drawPath(path, accent, style = stroke)
+            RavenFill.DOUBLE_DOT -> {
+                drawPath(path, accent.copy(alpha = 0.24f))
+                drawPath(path, accent, style = stroke)
+                drawCircle(accent, radius = (r * 0.22f).coerceAtLeast(2.5f), center = Offset(cx, cy + r * 0.12f))
+            }
         }
     }
 }
@@ -180,14 +298,28 @@ private fun RavenGlyph(opt: RavenOption, accent: Color) {
 @Composable
 private fun SequenceBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
-    val rounds = 5
+    val rounds = 6
     var idx by remember { mutableIntStateOf(0) }
     var correct by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var pickedIdx by remember { mutableStateOf<Int?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateSequence(level, seed + idx * 313) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    LaunchedEffect(pickedIdx) {
+        if (pickedIdx != null) {
+            delay(950)
+            if (idx + 1 >= rounds) {
+                onDone(correct * 170 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
+            } else {
+                idx++
+                pickedIdx = null
+                startMs = System.currentTimeMillis()
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Sequenza ${idx + 1}/$rounds", style = MaterialTheme.typography.titleSmall, color = pillars.logic)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             round.items.forEach { n ->
@@ -195,20 +327,64 @@ private fun SequenceBoard(level: Int, seed: Int, sound: Boolean, night: Boolean,
                     Text(n, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 18.dp))
                 }
             }
-            Surface(shape = RoundedCornerShape(14.dp), color = pillars.logic.copy(alpha = 0.2f), modifier = Modifier.weight(1f)) {
-                Text("?", style = MaterialTheme.typography.headlineSmall, color = pillars.logic, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 18.dp))
+            val revealedAnswer = if (pickedIdx != null) round.options[round.correctIndex] else "?"
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = (if (pickedIdx != null) pillars.success else pillars.logic).copy(alpha = 0.22f),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    revealedAnswer,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (pickedIdx != null) pillars.success else pillars.logic,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 18.dp)
+                )
             }
         }
+
+        if (pickedIdx != null) {
+            val isOk = pickedIdx == round.correctIndex
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = (if (isOk) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = (if (isOk) "Esatto! " else "Regola: ") + round.hintIt,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             round.options.forEachIndexed { oIdx, opt ->
+                val revealed = pickedIdx != null
+                val isCorrect = oIdx == round.correctIndex
+                val isSelected = pickedIdx == oIdx
                 Button(
                     onClick = {
-                        rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 12000L)
-                        if (oIdx == round.correctIndex) { correct++; SoundSynthEngine.playCorrect(sound, night) }
-                        else SoundSynthEngine.playError(sound, night)
-                        if (idx + 1 >= rounds) onDone(correct * 190 + 70, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                        else { idx++; startMs = System.currentTimeMillis() }
+                        if (pickedIdx == null) {
+                            rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 12000L)
+                            pickedIdx = oIdx
+                            if (oIdx == round.correctIndex) {
+                                correct++
+                                SoundSynthEngine.playCorrect(sound, night)
+                            } else {
+                                SoundSynthEngine.playError(sound, night)
+                            }
+                        }
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when {
+                            revealed && isCorrect -> pillars.success
+                            revealed && isSelected && !isCorrect -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    ),
                     modifier = Modifier.weight(1f).height(54.dp)
                 ) { Text(opt, style = MaterialTheme.typography.titleMedium) }
             }
@@ -219,36 +395,110 @@ private fun SequenceBoard(level: Int, seed: Int, sound: Boolean, night: Boolean,
 @Composable
 private fun PatternFoldingBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
-    val rounds = 4
+    val rounds = 5
     var idx by remember { mutableIntStateOf(0) }
     var correct by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var pickedOpt by remember { mutableStateOf<String?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generatePatternFolding(level, seed + idx * 419) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Turno ${idx + 1}/$rounds — Quale faccia è OPPOSTA a ${round.askFace}?", style = MaterialTheme.typography.titleMedium, color = pillars.logic, textAlign = TextAlign.Center)
-        // Cross cube net: Top(0), row Left(1)-Center(2)-Right(3), Bottom(4), FarBottom(5)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CubeNetCell(round.netLabels[0], round.netLabels[0] == round.askFace, pillars.logic)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CubeNetCell(round.netLabels[1], round.netLabels[1] == round.askFace, pillars.logic)
-                CubeNetCell(round.netLabels[2], round.netLabels[2] == round.askFace, pillars.logic)
-                CubeNetCell(round.netLabels[3], round.netLabels[3] == round.askFace, pillars.logic)
+    LaunchedEffect(pickedOpt) {
+        if (pickedOpt != null) {
+            delay(1050)
+            if (idx + 1 >= rounds) {
+                onDone(correct * 200 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
+            } else {
+                idx++
+                pickedOpt = null
+                startMs = System.currentTimeMillis()
             }
-            CubeNetCell(round.netLabels[4], round.netLabels[4] == round.askFace, pillars.logic)
-            CubeNetCell(round.netLabels[5], round.netLabels[5] == round.askFace, pillars.logic)
         }
+    }
+
+    val tileMap = remember(round) { round.tiles.associateBy { it.row to it.col } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "Turno ${idx + 1}/$rounds • ${round.netNameIt}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "Chiudendo il cubo, quale faccia è OPPOSTA a ${round.askFace}?",
+            style = MaterialTheme.typography.titleMedium,
+            color = pillars.logic,
+            textAlign = TextAlign.Center
+        )
+
+        // Dynamic rotated 2D cube net grid (5 distinct hexomino nets x 4 rotations!)
+        val cellSize = if (maxOf(round.rows, round.cols) >= 4) 50.dp else 56.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (r in 0 until round.rows) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (c in 0 until round.cols) {
+                        val tile = tileMap[r to c]
+                        if (tile != null) {
+                            val isAsk = tile.symbol == round.askFace
+                            val isRevealOpp = pickedOpt != null && tile.symbol == round.correctOpposite
+                            CubeNetCell(
+                                symbol = tile.symbol,
+                                highlighted = isAsk,
+                                revealedOpposite = isRevealOpp,
+                                accent = pillars.logic,
+                                successColor = pillars.success,
+                                sizeDp = cellSize
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.size(cellSize))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pickedOpt != null) {
+            val ok = pickedOpt == round.correctOpposite
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = (if (ok) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (ok) "Esatto! La faccia opposta a ${round.askFace} è ${round.correctOpposite}."
+                    else "La faccia opposta a ${round.askFace} è ${round.correctOpposite} (evidenziata in verde).",
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             round.options.forEach { opt ->
+                val revealed = pickedOpt != null
+                val isCorrect = opt == round.correctOpposite
+                val isSelected = opt == pickedOpt
                 Button(
                     onClick = {
-                        rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 12000L)
-                        if (opt == round.correctOpposite) { correct++; SoundSynthEngine.playCorrect(sound, night) }
-                        else SoundSynthEngine.playError(sound, night)
-                        if (idx + 1 >= rounds) onDone(correct * 230 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                        else { idx++; startMs = System.currentTimeMillis() }
+                        if (pickedOpt == null) {
+                            rtSum += (System.currentTimeMillis() - startMs).coerceIn(250L, 14000L)
+                            pickedOpt = opt
+                            if (opt == round.correctOpposite) {
+                                correct++
+                                SoundSynthEngine.playCorrect(sound, night)
+                            } else {
+                                SoundSynthEngine.playError(sound, night)
+                            }
+                        }
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when {
+                            revealed && isCorrect -> pillars.success
+                            revealed && isSelected && !isCorrect -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    ),
                     modifier = Modifier.weight(1f).height(54.dp)
                 ) { Text(opt, style = MaterialTheme.typography.headlineSmall) }
             }
@@ -257,15 +507,41 @@ private fun PatternFoldingBoard(level: Int, seed: Int, sound: Boolean, night: Bo
 }
 
 @Composable
-private fun CubeNetCell(symbol: String, highlighted: Boolean, accent: Color) {
+private fun CubeNetCell(
+    symbol: String,
+    highlighted: Boolean,
+    revealedOpposite: Boolean,
+    accent: Color,
+    successColor: Color,
+    sizeDp: androidx.compose.ui.unit.Dp
+) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (highlighted) accent.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (highlighted) 2.dp else 1.dp, if (highlighted) accent else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.size(52.dp)
+        color = when {
+            revealedOpposite -> successColor.copy(alpha = 0.28f)
+            highlighted -> accent.copy(alpha = 0.24f)
+            else -> MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (highlighted || revealedOpposite) 2.dp else 1.dp,
+            color = when {
+                revealedOpposite -> successColor
+                highlighted -> accent
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        modifier = Modifier.size(sizeDp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(symbol, style = MaterialTheme.typography.titleLarge, color = if (highlighted) accent else MaterialTheme.colorScheme.onSurface)
+            Text(
+                text = symbol,
+                style = MaterialTheme.typography.titleLarge,
+                color = when {
+                    revealedOpposite -> successColor
+                    highlighted -> accent
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+            )
         }
     }
 }
@@ -273,19 +549,30 @@ private fun CubeNetCell(symbol: String, highlighted: Boolean, accent: Color) {
 @Composable
 private fun SubitizingBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
-    val rounds = 5
+    val rounds = 6
     var idx by remember { mutableIntStateOf(0) }
     var correct by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var visible by remember { mutableStateOf(true) }
+    var pickedOpt by remember { mutableStateOf<Int?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateSubitizing(level, seed + idx * 601) }
 
     LaunchedEffect(idx) {
         visible = true
+        pickedOpt = null
         startMs = System.currentTimeMillis()
         delay((1150L - level * 6L).coerceIn(550L, 1150L))
-        visible = false
+        if (pickedOpt == null) visible = false
+    }
+
+    LaunchedEffect(pickedOpt) {
+        if (pickedOpt != null) {
+            visible = true
+            delay(700)
+            if (idx + 1 >= rounds) onDone(correct * 170 + 70, (correct * 100) / rounds, (rtSum / rounds).toInt())
+            else idx++
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -309,14 +596,23 @@ private fun SubitizingBoard(level: Int, seed: Int, sound: Boolean, night: Boolea
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             round.options.forEach { opt ->
+                val revealed = pickedOpt != null
                 Button(
                     onClick = {
-                        rtSum += (System.currentTimeMillis() - startMs).coerceIn(200L, 8000L)
-                        if (opt == round.count) { correct++; SoundSynthEngine.playCorrect(sound, night) }
-                        else SoundSynthEngine.playError(sound, night)
-                        if (idx + 1 >= rounds) onDone(correct * 190 + 70, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                        else idx++
+                        if (pickedOpt == null) {
+                            rtSum += (System.currentTimeMillis() - startMs).coerceIn(200L, 8000L)
+                            pickedOpt = opt
+                            if (opt == round.count) { correct++; SoundSynthEngine.playCorrect(sound, night) }
+                            else SoundSynthEngine.playError(sound, night)
+                        }
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when {
+                            revealed && opt == round.count -> pillars.success
+                            revealed && opt == pickedOpt -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    ),
                     modifier = Modifier.weight(1f).height(54.dp)
                 ) { Text("$opt", style = MaterialTheme.typography.titleLarge) }
             }
@@ -332,22 +628,39 @@ private fun LightMatrixBoard(level: Int, seed: Int, zenMode: Boolean, sound: Boo
     var hits by remember { mutableIntStateOf(0) }
     var totalTargets by remember { mutableIntStateOf(0) }
     var showing by remember { mutableStateOf(true) }
+    var revealing by remember { mutableStateOf(false) }
     var tapped by remember { mutableStateOf(setOf<Int>()) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateLightMatrix(level, seed + idx * 719, zenMode) }
 
     LaunchedEffect(idx) {
         showing = true
+        revealing = false
         tapped = emptySet()
         delay(round.previewMs)
         showing = false
         startMs = System.currentTimeMillis()
     }
 
+    LaunchedEffect(revealing) {
+        if (revealing) {
+            delay(750)
+            if (idx + 1 >= rounds) {
+                val acc = ((hits * 100) / totalTargets.coerceAtLeast(1)).coerceIn(0, 100)
+                onDone(acc * 9 + 100, acc, (System.currentTimeMillis() - startMs).toInt().coerceIn(300, 5000))
+            } else {
+                idx++
+            }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = if (showing) "Memorizza la costellazione (${idx + 1}/$rounds)…"
-            else "Tocca le ${round.litCells.size} celle illuminate (${tapped.size}/${round.litCells.size})",
+            text = when {
+                showing -> "Memorizza la costellazione (${idx + 1}/$rounds)…"
+                revealing -> "Verifica schema…"
+                else -> "Tocca le ${round.litCells.size} celle illuminate (${tapped.size}/${round.litCells.size})"
+            },
             style = MaterialTheme.typography.titleSmall,
             color = pillars.memory
         )
@@ -356,14 +669,23 @@ private fun LightMatrixBoard(level: Int, seed: Int, zenMode: Boolean, sound: Boo
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (c in 0 until round.gridSize) {
                         val cellIdx = r * round.gridSize + c
-                        val lit = (showing && cellIdx in round.litCells) || (!showing && cellIdx in tapped)
+                        val isTarget = cellIdx in round.litCells
+                        val isTapped = cellIdx in tapped
+                        val cellColor = when {
+                            showing && isTarget -> pillars.memory
+                            revealing && isTarget && isTapped -> pillars.success
+                            revealing && !isTarget && isTapped -> MaterialTheme.colorScheme.error
+                            revealing && isTarget && !isTapped -> pillars.memory.copy(alpha = 0.45f)
+                            !showing && isTapped -> pillars.memory
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (lit) pillars.memory else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable(enabled = !showing && cellIdx !in tapped) {
+                                .background(cellColor)
+                                .clickable(enabled = !showing && !revealing && !isTapped) {
                                     SoundSynthEngine.playTap(sound, night)
                                     val next = tapped + cellIdx
                                     tapped = next
@@ -373,10 +695,7 @@ private fun LightMatrixBoard(level: Int, seed: Int, zenMode: Boolean, sound: Boo
                                         totalTargets += round.litCells.size
                                         if (m == round.litCells.size) SoundSynthEngine.playCorrect(sound, night)
                                         else SoundSynthEngine.playError(sound, night)
-                                        if (idx + 1 >= rounds) {
-                                            val acc = ((hits * 100) / totalTargets.coerceAtLeast(1)).coerceIn(0, 100)
-                                            onDone(acc * 9 + 100, acc, (System.currentTimeMillis() - startMs).toInt().coerceIn(300, 5000))
-                                        } else idx++
+                                        revealing = true
                                     }
                                 }
                         )
@@ -388,92 +707,57 @@ private fun LightMatrixBoard(level: Int, seed: Int, zenMode: Boolean, sound: Boo
 }
 
 @Composable
-private fun NBackBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val nBack = if (level >= 12) 2 else 1
-    val stream = remember(level, seed) {
-        val rng = Mulberry32(seed)
-        val symbols = listOf("▲", "●", "◆", "★", "■")
-        val list = mutableListOf<String>()
-        repeat(10) { i ->
-            if (i >= nBack && rng.nextFloat() < 0.42f) list.add(list[i - nBack])
-            else list.add(rng.pick(symbols))
-        }
-        list
-    }
-    var step by remember { mutableIntStateOf(0) }
-    var correct by remember { mutableIntStateOf(0) }
-    var answered by remember { mutableStateOf(false) }
-
-    LaunchedEffect(step) {
-        answered = false
-        delay(1850)
-        if (!answered && step >= nBack) {
-            val isMatch = stream[step] == stream[step - nBack]
-            if (!isMatch) correct++
-        }
-        if (step + 1 >= stream.size) {
-            val evaluated = (stream.size - nBack).coerceAtLeast(1)
-            val acc = (correct * 100) / evaluated
-            onDone(acc * 9 + 80, acc, 740)
-        } else step++
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Doppia Traccia ($nBack-Back) • Simbolo ${step + 1}/${stream.size}", style = MaterialTheme.typography.titleSmall, color = pillars.memory)
-        Surface(shape = RoundedCornerShape(24.dp), color = pillars.memory.copy(alpha = 0.14f), modifier = Modifier.size(160.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(stream[step], style = MaterialTheme.typography.displayLarge, color = pillars.memory)
-            }
-        }
-        Button(
-            onClick = {
-                if (!answered && step >= nBack) {
-                    answered = true
-                    val isMatch = stream[step] == stream[step - nBack]
-                    if (isMatch) { correct++; SoundSynthEngine.playCorrect(sound, night) }
-                    else SoundSynthEngine.playError(sound, night)
-                }
-            },
-            enabled = step >= nBack && !answered,
-            modifier = Modifier.fillMaxWidth().height(54.dp)
-        ) {
-            Text(if (step < nBack) "Osserva i primi $nBack simboli…" else "UGUALE A $nBack PASSI FA")
-        }
-    }
-}
-
-@Composable
 private fun DigitSpanBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
     val rounds = 3
     var idx by remember { mutableIntStateOf(0) }
     var correct by remember { mutableIntStateOf(0) }
     var showing by remember { mutableStateOf(true) }
+    var feedbackOk by remember { mutableStateOf<Boolean?>(null) }
     var entered by remember { mutableStateOf("") }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateDigitSpan(level, seed + idx * 887) }
+    val expected = if (round.reverseOrder) round.digits.reversed().joinToString("") else round.digits.joinToString("")
 
     LaunchedEffect(idx) {
         showing = true
+        feedbackOk = null
         entered = ""
-        delay(2200)
+        delay((1800L + round.digits.size * 240L).coerceAtMost(3600L))
         showing = false
     }
 
-    val expected = if (round.reverseOrder) round.digits.reversed().joinToString("") else round.digits.joinToString("")
+    LaunchedEffect(feedbackOk) {
+        if (feedbackOk != null) {
+            delay(850)
+            if (idx + 1 >= rounds) onDone(correct * 300 + 90, (correct * 100) / rounds, 850)
+            else idx++
+        }
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = if (round.reverseOrder) "Eco Inverso (${idx + 1}/$rounds): inserisci AL CONTRARIO" else "Eco Diretto (${idx + 1}/$rounds): ripeti in ordine",
             style = MaterialTheme.typography.titleSmall,
             color = pillars.memory
         )
-        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = when (feedbackOk) {
+                true -> pillars.success.copy(alpha = 0.18f)
+                false -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                null -> MaterialTheme.colorScheme.surfaceVariant
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(
-                text = if (showing) round.digits.joinToString("  ") else entered.ifEmpty { "• ".repeat(round.digits.size).trim() },
+                text = when {
+                    showing -> round.digits.joinToString("  ")
+                    feedbackOk == false -> "Corretta: ${expected.toList().joinToString(" ")}"
+                    else -> entered.ifEmpty { "• ".repeat(round.digits.size).trim() }
+                },
                 style = MaterialTheme.typography.headlineLarge,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 22.dp)
+                modifier = Modifier.padding(vertical = 20.dp)
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -482,23 +766,29 @@ private fun DigitSpanBoard(level: Int, seed: Int, sound: Boolean, night: Boolean
                     row.forEach { d ->
                         Button(
                             onClick = {
-                                if (!showing && entered.length < expected.length) {
+                                if (!showing && feedbackOk == null && entered.length < expected.length) {
                                     SoundSynthEngine.playTap(sound, night)
                                     val next = entered + d
                                     entered = next
                                     if (next.length == expected.length) {
-                                        if (next == expected) { correct++; SoundSynthEngine.playCorrect(sound, night) }
+                                        val isOk = next == expected
+                                        feedbackOk = isOk
+                                        if (isOk) { correct++; SoundSynthEngine.playCorrect(sound, night) }
                                         else SoundSynthEngine.playError(sound, night)
-                                        if (idx + 1 >= rounds) onDone(correct * 300 + 90, (correct * 100) / rounds, 850)
-                                        else idx++
                                     }
                                 }
                             },
-                            enabled = !showing,
+                            enabled = !showing && feedbackOk == null,
                             modifier = Modifier.weight(1f).height(52.dp)
                         ) { Text("$d", style = MaterialTheme.typography.titleLarge) }
                     }
                 }
+            }
+            if (!showing && feedbackOk == null && entered.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { entered = entered.dropLast(1) },
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) { Text("Cancella ultima cifra (⌫)") }
             }
         }
     }
@@ -507,20 +797,27 @@ private fun DigitSpanBoard(level: Int, seed: Int, sound: Boolean, night: Boolean
 @Composable
 private fun MazeMemoryBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
-    val round = remember(level, seed) { CorePuzzleGenerators.generateMazePath(level, seed) }
+    val totalRounds = 3
+    var roundIdx by remember { mutableIntStateOf(0) }
+    var totalSteps by remember { mutableIntStateOf(0) }
+    var totalMistakes by remember { mutableIntStateOf(0) }
+    val round = remember(level, seed, roundIdx) {
+        CorePuzzleGenerators.generateMazePath(level + roundIdx * 2, seed + roundIdx * 617)
+    }
     var showing by remember { mutableStateOf(true) }
     var step by remember { mutableIntStateOf(0) }
-    var mistakes by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(round) {
+    LaunchedEffect(roundIdx, round) {
         showing = true
-        delay(2400)
+        step = 0
+        delay((2000L + round.path.size * 180L).coerceAtMost(3400L))
         showing = false
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = if (showing) "Memorizza il percorso (1 → ${round.path.size})" else "Tocca la tappa ${step + 1} di ${round.path.size}",
+            text = if (showing) "Percorso ${roundIdx + 1}/$totalRounds — Memorizza (1 → ${round.path.size})"
+            else "Percorso ${roundIdx + 1}/$totalRounds — Tocca la tappa ${step + 1}/${round.path.size}",
             style = MaterialTheme.typography.titleSmall,
             color = pillars.memory
         )
@@ -536,7 +833,13 @@ private fun MazeMemoryBoard(level: Int, seed: Int, sound: Boolean, night: Boolea
                                 .weight(1f)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (revealed) pillars.memory else MaterialTheme.colorScheme.surfaceVariant)
+                                .background(
+                                    when {
+                                        !showing && pathPos in 0 until step -> pillars.success
+                                        revealed -> pillars.memory
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
                                 .clickable(enabled = !showing) {
                                     if (idx == round.path[step]) {
                                         SoundSynthEngine.playTap(sound, night)
@@ -544,11 +847,16 @@ private fun MazeMemoryBoard(level: Int, seed: Int, sound: Boolean, night: Boolea
                                         step = next
                                         if (next >= round.path.size) {
                                             SoundSynthEngine.playCorrect(sound, night)
-                                            val acc = (100 - mistakes * 18).coerceIn(30, 100)
-                                            onDone(acc * 9 + 80, acc, 760)
+                                            totalSteps += round.path.size
+                                            if (roundIdx + 1 >= totalRounds) {
+                                                val acc = (100 - (totalMistakes * 100) / (totalSteps + totalMistakes).coerceAtLeast(1)).coerceIn(30, 100)
+                                                onDone(acc * 9 + 90, acc, 740)
+                                            } else {
+                                                roundIdx++
+                                            }
                                         }
                                     } else {
-                                        mistakes++
+                                        totalMistakes++
                                         SoundSynthEngine.playError(sound, night)
                                     }
                                 },
@@ -559,349 +867,6 @@ private fun MazeMemoryBoard(level: Int, seed: Int, sound: Boolean, night: Boolea
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ImpulseInhibitionBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val trials = remember(level, seed) {
-        val rng = Mulberry32(seed)
-        List(8) { rng.nextFloat() < 0.65f } // true = GO (green), false = NO-GO (red)
-    }
-    var idx by remember { mutableIntStateOf(0) }
-    var correct by remember { mutableIntStateOf(0) }
-    var rtSum by remember { mutableLongStateOf(0L) }
-    var rtCount by remember { mutableIntStateOf(0) }
-    var tappedThisTrial by remember { mutableStateOf(false) }
-    var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
-    LaunchedEffect(idx) {
-        tappedThisTrial = false
-        startMs = System.currentTimeMillis()
-        delay((1350L - level * 5L).coerceIn(750L, 1350L))
-        if (!tappedThisTrial && !trials[idx]) {
-            correct++ // Successfully inhibited NO-GO!
-        }
-        if (idx + 1 >= trials.size) {
-            val acc = (correct * 100) / trials.size
-            val avgRt = if (rtCount == 0) 650 else (rtSum / rtCount).toInt()
-            onDone(acc * 9 + 100, acc, avgRt)
-        } else idx++
-    }
-
-    val isGo = trials[idx]
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Freno Rapido • Stimolo ${idx + 1}/${trials.size}", style = MaterialTheme.typography.titleSmall, color = pillars.reflex)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(200.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(if (isGo) Color(0xFF16A34A) else Color(0xFFDC2626))
-                .clickable(enabled = !tappedThisTrial) {
-                    tappedThisTrial = true
-                    if (isGo) {
-                        correct++
-                        rtSum += (System.currentTimeMillis() - startMs).coerceIn(150L, 2000L)
-                        rtCount++
-                        SoundSynthEngine.playCorrect(sound, night)
-                    } else {
-                        SoundSynthEngine.playError(sound, night)
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (isGo) "GO • TOCCA!" else "STOP • FRENA!",
-                style = MaterialTheme.typography.headlineLarge,
-                color = Color.White
-            )
-        }
-    }
-}
-
-@Composable
-private fun DynamicStroopBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val rounds = 6
-    val colorNames = listOf("ROSSO", "BLU", "VERDE", "AMBRA")
-    val colorValues = listOf(Color(0xFFDC2626), Color(0xFF2563EB), Color(0xFF16A34A), Color(0xFFD97706))
-    var idx by remember { mutableIntStateOf(0) }
-    var correct by remember { mutableIntStateOf(0) }
-    var rtSum by remember { mutableLongStateOf(0L) }
-    var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val round = remember(level, seed, idx) { CorePuzzleGenerators.generateStroop(seed + idx * 557) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Filtro Colore ${idx + 1}/$rounds — Scegli il COLORE DEL TESTO", style = MaterialTheme.typography.titleSmall, color = pillars.reflex)
-        Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = round.wordIt,
-                style = MaterialTheme.typography.displayLarge,
-                color = colorValues[round.inkColorIndex],
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 36.dp)
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(0 to 1, 2 to 3).forEach { (a, b) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(a, b).forEach { cIdx ->
-                        Button(
-                            onClick = {
-                                rtSum += (System.currentTimeMillis() - startMs).coerceIn(200L, 8000L)
-                                if (cIdx == round.inkColorIndex) { correct++; SoundSynthEngine.playCorrect(sound, night) }
-                                else SoundSynthEngine.playError(sound, night)
-                                if (idx + 1 >= rounds) onDone(correct * 165 + 60, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                                else { idx++; startMs = System.currentTimeMillis() }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = colorValues[cIdx]),
-                            modifier = Modifier.weight(1f).height(52.dp)
-                        ) { Text(colorNames[cIdx], color = Color.White, fontWeight = FontWeight.Bold) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MultiTrackingBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val orbCount = 6
-    val targets = remember(level, seed) {
-        Mulberry32(seed).shuffled((0 until orbCount).toList()).take(if (level >= 10) 3 else 2).toSet()
-    }
-    var phase by remember { mutableIntStateOf(0) } // 0=highlight, 1=moving, 2=pick
-    var tick by remember { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf(setOf<Int>()) }
-
-    LaunchedEffect(level, seed) {
-        phase = 0
-        delay(1600)
-        phase = 1
-        repeat(16) {
-            delay(140)
-            tick++
-        }
-        phase = 2
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = when (phase) {
-                0 -> "Segui le ${targets.size} sfere evidenziate!"
-                1 -> "Tienile d'occhio mentre si spostano…"
-                else -> "Tocca le ${targets.size} sfere target (${picked.size}/${targets.size})"
-            },
-            style = MaterialTheme.typography.titleSmall,
-            color = pillars.reflex
-        )
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-        ) {
-            val wDp = maxWidth - 52.dp
-            val hDp = maxHeight - 52.dp
-            for (i in 0 until orbCount) {
-                val angle = (i * 1.05 + tick * 0.24)
-                val fx = (0.5 + 0.36 * kotlin.math.cos(angle + i)).toFloat().coerceIn(0.05f, 0.92f)
-                val fy = (0.5 + 0.36 * kotlin.math.sin(angle * 1.15 + i)).toFloat().coerceIn(0.05f, 0.92f)
-                val isLit = (phase == 0 && i in targets) || (phase == 2 && i in picked)
-                Box(
-                    modifier = Modifier
-                        .offset(x = wDp * fx, y = hDp * fy)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(if (isLit) pillars.reflex else MaterialTheme.colorScheme.primary)
-                        .clickable(enabled = phase == 2 && i !in picked) {
-                            SoundSynthEngine.playTap(sound, night)
-                            val next = picked + i
-                            picked = next
-                            if (next.size == targets.size) {
-                                val hits = next.intersect(targets).size
-                                val acc = (hits * 100) / targets.size
-                                if (acc == 100) SoundSynthEngine.playCorrect(sound, night) else SoundSynthEngine.playError(sound, night)
-                                onDone(acc * 9 + 80, acc, 780)
-                            }
-                        }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrailMakingBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val nodes = remember(level, seed) { CorePuzzleGenerators.generateTrailMaking(level, seed) }
-    var nextExpected by remember { mutableIntStateOf(0) }
-    var mistakes by remember { mutableIntStateOf(0) }
-    val startMs = remember(nodes) { System.currentTimeMillis() }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Sentiero Fluido • Prossimo: ${nodes.getOrNull(nextExpected)?.label ?: "Fine"}",
-            style = MaterialTheme.typography.titleSmall,
-            color = pillars.reflex
-        )
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(270.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-        ) {
-            val wDp = maxWidth - 52.dp
-            val hDp = maxHeight - 52.dp
-            nodes.forEach { n ->
-                val done = n.orderIndex < nextExpected
-                Surface(
-                    shape = CircleShape,
-                    color = if (done) pillars.success else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(2.dp, if (done) pillars.success else pillars.reflex),
-                    modifier = Modifier
-                        .offset(x = wDp * n.xFrac, y = hDp * n.yFrac)
-                        .size(48.dp)
-                        .clickable(enabled = !done) {
-                            if (n.orderIndex == nextExpected) {
-                                SoundSynthEngine.playTap(sound, night)
-                                nextExpected++
-                                if (nextExpected >= nodes.size) {
-                                    SoundSynthEngine.playCorrect(sound, night)
-                                    val acc = (100 - mistakes * 12).coerceIn(40, 100)
-                                    val avgRt = ((System.currentTimeMillis() - startMs) / nodes.size).toInt().coerceIn(250, 5000)
-                                    onDone(acc * 9 + 100, acc, avgRt)
-                                }
-                            } else {
-                                mistakes++
-                                SoundSynthEngine.playError(sound, night)
-                            }
-                        }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(n.label, fontWeight = FontWeight.Bold, color = if (done) Color.White else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KineticMirrorBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val rounds = 5
-    var idx by remember { mutableIntStateOf(0) }
-    var correct by remember { mutableIntStateOf(0) }
-    var rtSum by remember { mutableLongStateOf(0L) }
-    var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val targetLeft = remember(level, seed, idx) {
-        val rng = Mulberry32(seed + idx * 911)
-        rng.nextInt(3) to rng.nextInt(3)
-    }
-    val expectedRightCol = 2 - targetLeft.second
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Specchio ${idx + 1}/$rounds — Tocca la cella RIFLESSA a destra", style = MaterialTheme.typography.titleSmall, color = pillars.empathy)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Left Model Grid
-            Column(Modifier.weight(1f).aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (r in 0..2) {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (c in 0..2) {
-                            val active = r == targetLeft.first && c == targetLeft.second
-                            Box(
-                                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(10.dp))
-                                    .background(if (active) pillars.empathy else MaterialTheme.colorScheme.surfaceVariant)
-                            )
-                        }
-                    }
-                }
-            }
-            // Mirror Axis
-            Box(Modifier.height(140.dp).background(pillars.empathy).padding(horizontal = 2.dp))
-            // Right Interactive Grid
-            Column(Modifier.weight(1f).aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (r in 0..2) {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (c in 0..2) {
-                            Box(
-                                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .clickable {
-                                        rtSum += (System.currentTimeMillis() - startMs).coerceIn(200L, 10000L)
-                                        if (r == targetLeft.first && c == expectedRightCol) {
-                                            correct++; SoundSynthEngine.playCorrect(sound, night)
-                                        } else SoundSynthEngine.playError(sound, night)
-                                        if (idx + 1 >= rounds) onDone(correct * 190 + 70, (correct * 100) / rounds, (rtSum / rounds).toInt())
-                                        else { idx++; startMs = System.currentTimeMillis() }
-                                    }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RhythmMirrorBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
-    val pillars = LocalPillarColors.current
-    val intervals = remember(level, seed) {
-        val rng = Mulberry32(seed)
-        List(3) { if (rng.nextFloat() < 0.5f) 420L else 700L }
-    }
-    var listening by remember { mutableStateOf(true) }
-    var pulseLit by remember { mutableStateOf(false) }
-    var tapTimes by remember { mutableStateOf(listOf<Long>()) }
-
-    LaunchedEffect(intervals) {
-        listening = true
-        delay(450)
-        pulseLit = true; SoundSynthEngine.playTap(sound, night); delay(140); pulseLit = false
-        for (gap in intervals) {
-            delay((gap - 140).coerceAtLeast(120))
-            pulseLit = true; SoundSynthEngine.playTap(sound, night); delay(140); pulseLit = false
-        }
-        delay(350)
-        listening = false
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = if (listening) "Ascolta il ritmo (4 battiti)…" else "Ripeti i 4 battiti (${tapTimes.size}/4)",
-            style = MaterialTheme.typography.titleSmall,
-            color = pillars.empathy
-        )
-        Box(
-            modifier = Modifier
-                .size(160.dp)
-                .clip(CircleShape)
-                .background(if (pulseLit) pillars.empathy else pillars.empathy.copy(alpha = 0.22f))
-                .clickable(enabled = !listening) {
-                    SoundSynthEngine.playTap(sound, night)
-                    val next = tapTimes + System.currentTimeMillis()
-                    tapTimes = next
-                    if (next.size == 4) {
-                        val userGaps = listOf(next[1] - next[0], next[2] - next[1], next[3] - next[2])
-                        val avgErr = userGaps.zip(intervals).map { (u, e) -> abs(u - e) }.average()
-                        val acc = (100 - (avgErr / 6.5)).toInt().coerceIn(35, 100)
-                        if (acc >= 70) SoundSynthEngine.playCorrect(sound, night) else SoundSynthEngine.playError(sound, night)
-                        onDone(acc * 9 + 90, acc, avgErr.toInt().coerceIn(120, 1500))
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (listening) "ASCOLTA" else "BATTI",
-                style = MaterialTheme.typography.headlineSmall,
-                color = if (pulseLit) Color.White else MaterialTheme.colorScheme.onSurface
-            )
         }
     }
 }

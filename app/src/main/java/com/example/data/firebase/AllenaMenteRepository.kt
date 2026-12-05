@@ -6,11 +6,14 @@ import com.example.data.model.AGE_COHORTS
 import com.example.data.model.AppTheme
 import com.example.data.model.CognitivePillar
 import com.example.data.model.DailyStat
+import com.example.data.model.FeedbackCategory
 import com.example.data.model.GAMES_CATALOG
 import com.example.data.model.MascotType
 import com.example.data.model.SessionResult
 import com.example.data.model.TrainingSession
+import com.example.data.model.UserBadge
 import com.example.data.model.UserProfile
+import com.example.engine.AchievementBadge
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -138,6 +141,122 @@ class AllenaMenteRepository(
                     throw error
                 }
         )
+    }
+
+    fun observeBadges(userId: String): Flow<List<UserBadge>> = flow {
+        require(userId.isNotBlank()) { "userId must not be blank" }
+        val path = "users/$userId/badges"
+        emitAll(
+            db.collection("users").document(userId).collection("badges")
+                .orderBy("unlockedAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        UserBadge::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser?.uid == userId) {
+                        handleFirestoreError(ex, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun unlockBadges(
+        userId: String,
+        badges: List<AchievementBadge>
+    ): Result<List<String>> {
+        if (badges.isEmpty()) return Result.success(emptyList())
+        val path = "users/$userId/badges"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "UID mismatch" }
+
+            val badgesCol = db.collection("users").document(uid).collection("badges")
+            val existingIds = badgesCol.get().await().documents.map { it.id }.toSet()
+            val toCreate = badges
+                .distinctBy { it.id }
+                .filter { badge ->
+                    val cleanId = badge.id.trim()
+                    cleanId.length in 2..40 &&
+                        cleanId.matches(Regex("^[a-zA-Z0-9_\\-]+$")) &&
+                        cleanId !in existingIds
+                }
+
+            if (toCreate.isEmpty()) return Result.success(emptyList())
+
+            val batch = db.batch()
+            val createdIds = mutableListOf<String>()
+            for (badge in toCreate) {
+                val badgeId = badge.id.trim()
+                val docRef = badgesCol.document(badgeId)
+                val payload = mapOf(
+                    "userId" to uid,
+                    "badgeId" to badgeId,
+                    "titleIt" to badge.titleIt.trim().take(60).ifBlank { badgeId },
+                    "tier" to badge.tier.name,
+                    "category" to badge.category.name,
+                    "milestoneValue" to badge.currentValue.coerceIn(0, 100000),
+                    "unlockedAt" to FieldValue.serverTimestamp()
+                )
+                batch.set(docRef, payload)
+                createdIds.add(badgeId)
+            }
+            batch.commit().await()
+            Result.success(createdIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitFeedback(
+        userId: String,
+        displayName: String,
+        category: FeedbackCategory,
+        message: String,
+        appVersion: String
+    ): Result<String> {
+        val path = "feedback"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "UID mismatch" }
+
+            val cleanMessage = message.trim().take(1000)
+            require(cleanMessage.length >= 5) {
+                "Inserisci almeno 5 caratteri per descrivere il feedback."
+            }
+            val safeName = displayName.trim().take(50).ifBlank { "Esploratore" }
+            val safeVersion = appVersion.trim().take(30).ifBlank { "1.0" }
+
+            val docRef = db.collection("feedback").document()
+            val payload = mapOf(
+                "userId" to uid,
+                "displayName" to safeName,
+                "category" to category.name,
+                "message" to cleanMessage,
+                "appVersion" to safeVersion,
+                "status" to "NEW",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun ensureProfileExists(userId: String, googleDisplayName: String?): Result<UserProfile> {
@@ -520,6 +639,14 @@ class AllenaMenteRepository(
                 .limit(90)
                 .get()
                 .await()
+            val badgesSnap = db.collection("users").document(uid).collection("badges")
+                .orderBy("unlockedAt", Query.Direction.DESCENDING)
+                .get()
+                .await()
+            val feedbackSnap = db.collection("feedback")
+                .whereEqualTo("userId", uid)
+                .get()
+                .await()
 
             val root = JSONObject().apply {
                 put("app", "AllenaMente")
@@ -538,6 +665,22 @@ class AllenaMenteRepository(
                     "dailyStats",
                     JSONArray().apply {
                         dailySnap.documents.forEach { doc ->
+                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                        }
+                    }
+                )
+                put(
+                    "badges",
+                    JSONArray().apply {
+                        badgesSnap.documents.forEach { doc ->
+                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                        }
+                    }
+                )
+                put(
+                    "feedback",
+                    JSONArray().apply {
+                        feedbackSnap.documents.forEach { doc ->
                             put(JSONObject(doc.data ?: emptyMap<String, Any>()))
                         }
                     }
@@ -564,6 +707,17 @@ class AllenaMenteRepository(
             }
             val daily = db.collection("users").document(uid).collection("dailyStats").get().await()
             for (doc in daily.documents) {
+                doc.reference.delete().await()
+            }
+            val badges = db.collection("users").document(uid).collection("badges").get().await()
+            for (doc in badges.documents) {
+                doc.reference.delete().await()
+            }
+            val feedbackDocs = db.collection("feedback")
+                .whereEqualTo("userId", uid)
+                .get()
+                .await()
+            for (doc in feedbackDocs.documents) {
                 doc.reference.delete().await()
             }
             db.collection("users").document(uid).delete().await()

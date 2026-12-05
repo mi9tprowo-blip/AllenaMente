@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Monochrome brain-spark emblem compliant with Android status bar small icon guidelines -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13,2.05C16.95,2.55 20,5.92 20,10C20,12.21 19.1,14.21 17.65,15.65L16.5,16.8V19C16.5,20.1 15.6,21 14.5,21H9.5C8.4,21 7.5,20.1 7.5,19V16.8L6.35,15.65C4.9,14.21 4,12.21 4,10C4,5.92 7.05,2.55 11,2.05V4.08C8.16,4.56 6,7.03 6,10C6,11.66 6.67,13.16 7.76,14.24L9.5,15.97V19H14.5V15.97L16.24,14.24C17.33,13.16 18,11.66 18,10C18,7.03 15.84,4.56 13,4.08V2.05M12.5,6L9,11.5H11.8L11.2,15L15,9.5H12.2L12.5,6Z" />
+</vector>

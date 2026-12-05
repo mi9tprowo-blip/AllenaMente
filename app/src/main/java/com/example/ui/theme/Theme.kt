@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -9,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
@@ -57,7 +60,41 @@ fun AllenaMenteTheme(
         ThemeMode.SYSTEM -> systemDark
     }
 
-    val colorScheme = colorSchemeFor(appTheme, isDark)
+    val targetScheme = colorSchemeFor(appTheme, isDark)
+    val colorSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 340)
+    val animPrimary by animateColorAsState(targetScheme.primary, colorSpec, label = "theme_primary")
+    val animOnPrimary by animateColorAsState(targetScheme.onPrimary, colorSpec, label = "theme_onPrimary")
+    val animPrimaryContainer by animateColorAsState(targetScheme.primaryContainer, colorSpec, label = "theme_primaryContainer")
+    val animOnPrimaryContainer by animateColorAsState(targetScheme.onPrimaryContainer, colorSpec, label = "theme_onPrimaryContainer")
+    val animSecondary by animateColorAsState(targetScheme.secondary, colorSpec, label = "theme_secondary")
+    val animSecondaryContainer by animateColorAsState(targetScheme.secondaryContainer, colorSpec, label = "theme_secondaryContainer")
+    val animTertiary by animateColorAsState(targetScheme.tertiary, colorSpec, label = "theme_tertiary")
+    val animBackground by animateColorAsState(targetScheme.background, colorSpec, label = "theme_background")
+    val animOnBackground by animateColorAsState(targetScheme.onBackground, colorSpec, label = "theme_onBackground")
+    val animSurface by animateColorAsState(targetScheme.surface, colorSpec, label = "theme_surface")
+    val animOnSurface by animateColorAsState(targetScheme.onSurface, colorSpec, label = "theme_onSurface")
+    val animSurfaceVariant by animateColorAsState(targetScheme.surfaceVariant, colorSpec, label = "theme_surfaceVariant")
+    val animOnSurfaceVariant by animateColorAsState(targetScheme.onSurfaceVariant, colorSpec, label = "theme_onSurfaceVariant")
+    val animOutline by animateColorAsState(targetScheme.outline, colorSpec, label = "theme_outline")
+    val animOutlineVariant by animateColorAsState(targetScheme.outlineVariant, colorSpec, label = "theme_outlineVariant")
+
+    val colorScheme = targetScheme.copy(
+        primary = animPrimary,
+        onPrimary = animOnPrimary,
+        primaryContainer = animPrimaryContainer,
+        onPrimaryContainer = animOnPrimaryContainer,
+        secondary = animSecondary,
+        secondaryContainer = animSecondaryContainer,
+        tertiary = animTertiary,
+        background = animBackground,
+        onBackground = animOnBackground,
+        surface = animSurface,
+        onSurface = animOnSurface,
+        surfaceVariant = animSurfaceVariant,
+        onSurfaceVariant = animOnSurfaceVariant,
+        outline = animOutline,
+        outlineVariant = animOutlineVariant
+    )
     val pillarColors = if (isDark) DarkPillarColors else LightPillarColors
 
     val baseCorner = when (appTheme) {

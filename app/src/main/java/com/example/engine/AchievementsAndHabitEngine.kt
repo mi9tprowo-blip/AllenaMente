@@ -1,9 +1,12 @@
 package com.example.engine
 
 import android.content.Context
+import com.example.data.model.BadgeCategory
+import com.example.data.model.BadgeTier
 import com.example.data.model.CognitivePillar
 import com.example.data.model.DailyStat
 import com.example.data.model.TrainingSession
+import com.example.data.model.UserBadge
 import com.example.data.model.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,8 +81,17 @@ data class AchievementBadge(
     val titleIt: String,
     val descriptionIt: String,
     val unlocked: Boolean,
-    val progressLabelIt: String
-)
+    val progressLabelIt: String,
+    val tier: BadgeTier = BadgeTier.BRONZE,
+    val category: BadgeCategory = BadgeCategory.MASTERY,
+    val currentValue: Int = 0,
+    val targetValue: Int = 1,
+    val unlockedAtEpochMs: Long? = null,
+    val storedInCloud: Boolean = false
+) {
+    val progressFraction: Float
+        get() = if (unlocked) 1f else (currentValue.toFloat() / targetValue.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
 
 object HabitAndAchievementsEngine {
     private val italianMonths = listOf(
@@ -224,85 +236,169 @@ object HabitAndAchievementsEngine {
                 titleIt = "Prima Scintilla",
                 descriptionIt = "Completa la tua prima sessione cognitiva",
                 unlocked = totalSessions >= 1,
-                progressLabelIt = "${totalSessions.coerceAtMost(1)}/1"
+                progressLabelIt = "${totalSessions.coerceAtMost(1)}/1",
+                tier = BadgeTier.BRONZE,
+                category = BadgeCategory.EXPLORER,
+                currentValue = totalSessions.coerceAtMost(1),
+                targetValue = 1
             ),
             AchievementBadge(
                 id = "four_rings_day",
                 titleIt = "Giornata Completa",
                 descriptionIt = "Chiudi tutti e 4 gli anelli in un giorno",
                 unlocked = perfectRingDays >= 1,
-                progressLabelIt = "${perfectRingDays.coerceAtMost(1)}/1"
+                progressLabelIt = "${perfectRingDays.coerceAtMost(1)}/1",
+                tier = BadgeTier.SILVER,
+                category = BadgeCategory.STREAK,
+                currentValue = perfectRingDays.coerceAtMost(1),
+                targetValue = 1
             ),
             AchievementBadge(
                 id = "week_streak",
                 titleIt = "Settimana d'Oro",
                 descriptionIt = "Raggiungi 7 giorni di serie consecutiva",
                 unlocked = profile.bestStreak >= 7,
-                progressLabelIt = "${profile.bestStreak.coerceAtMost(7)}/7 gg"
+                progressLabelIt = "${profile.bestStreak.coerceAtMost(7)}/7 gg",
+                tier = BadgeTier.GOLD,
+                category = BadgeCategory.STREAK,
+                currentValue = profile.bestStreak.coerceAtMost(7),
+                targetValue = 7
             ),
             AchievementBadge(
                 id = "accuracy_100",
                 titleIt = "Precisione Chirurgica",
                 descriptionIt = "Chiudi un esercizio al 100% di accuratezza",
                 unlocked = perfectAccuracyCount >= 1,
-                progressLabelIt = "${perfectAccuracyCount.coerceAtMost(1)}/1"
+                progressLabelIt = "${perfectAccuracyCount.coerceAtMost(1)}/1",
+                tier = BadgeTier.SILVER,
+                category = BadgeCategory.PRECISION,
+                currentValue = perfectAccuracyCount.coerceAtMost(1),
+                targetValue = 1
             ),
             AchievementBadge(
                 id = "explorer_5",
                 titleIt = "Esploratore Curioso",
                 descriptionIt = "Prova almeno 5 giochi diversi del catalogo",
                 unlocked = distinctGames >= 5,
-                progressLabelIt = "${distinctGames.coerceAtMost(5)}/5"
+                progressLabelIt = "${distinctGames.coerceAtMost(5)}/5",
+                tier = BadgeTier.BRONZE,
+                category = BadgeCategory.EXPLORER,
+                currentValue = distinctGames.coerceAtMost(5),
+                targetValue = 5
             ),
             AchievementBadge(
                 id = "catalog_10",
                 titleIt = "Atleta Poliedrico",
                 descriptionIt = "Prova almeno 10 giochi diversi",
                 unlocked = distinctGames >= 10,
-                progressLabelIt = "${distinctGames.coerceAtMost(10)}/10"
+                progressLabelIt = "${distinctGames.coerceAtMost(10)}/10",
+                tier = BadgeTier.GOLD,
+                category = BadgeCategory.EXPLORER,
+                currentValue = distinctGames.coerceAtMost(10),
+                targetValue = 10
             ),
             AchievementBadge(
                 id = "zen_mind",
                 titleIt = "Mente Zen",
                 descriptionIt = "Completa 3 sessioni in modalità Flusso Zen",
                 unlocked = zenSessionsCount >= 3,
-                progressLabelIt = "${zenSessionsCount.coerceAtMost(3)}/3"
+                progressLabelIt = "${zenSessionsCount.coerceAtMost(3)}/3",
+                tier = BadgeTier.SILVER,
+                category = BadgeCategory.MASTERY,
+                currentValue = zenSessionsCount.coerceAtMost(3),
+                targetValue = 3
             ),
             AchievementBadge(
                 id = "empathy_heart",
                 titleIt = "Cuore Empatico",
                 descriptionIt = "Completa 5 esercizi nel pilastro Empatia",
                 unlocked = empathySessionsCount >= 5,
-                progressLabelIt = "${empathySessionsCount.coerceAtMost(5)}/5"
+                progressLabelIt = "${empathySessionsCount.coerceAtMost(5)}/5",
+                tier = BadgeTier.SILVER,
+                category = BadgeCategory.MASTERY,
+                currentValue = empathySessionsCount.coerceAtMost(5),
+                targetValue = 5
             ),
             AchievementBadge(
                 id = "harmony_85",
                 titleIt = "Armonia Totale",
                 descriptionIt = "Raggiungi un indice di armonia ≥ 85%",
                 unlocked = balanceIndex >= 85 && totalSessions >= 2,
-                progressLabelIt = "$balanceIndex%"
+                progressLabelIt = "$balanceIndex%",
+                tier = BadgeTier.GOLD,
+                category = BadgeCategory.PRECISION,
+                currentValue = if (totalSessions >= 2) balanceIndex.coerceAtMost(85) else 0,
+                targetValue = 85
             ),
             AchievementBadge(
                 id = "level_5",
                 titleIt = "Scalatore Lv.5",
                 descriptionIt = "Sblocca il livello 5 in qualsiasi esercizio",
                 unlocked = maxUnlockedLevel >= 5,
-                progressLabelIt = "Lv.${maxUnlockedLevel.coerceAtMost(5)}/5"
+                progressLabelIt = "Lv.${maxUnlockedLevel.coerceAtMost(5)}/5",
+                tier = BadgeTier.GOLD,
+                category = BadgeCategory.MASTERY,
+                currentValue = maxUnlockedLevel.coerceAtMost(5),
+                targetValue = 5
             ),
             AchievementBadge(
                 id = "sessions_20",
                 titleIt = "Abitudine Solida",
                 descriptionIt = "Completa 20 sessioni di allenamento",
                 unlocked = totalSessions >= 20,
-                progressLabelIt = "${totalSessions.coerceAtMost(20)}/20"
+                progressLabelIt = "${totalSessions.coerceAtMost(20)}/20",
+                tier = BadgeTier.PLATINUM,
+                category = BadgeCategory.STREAK,
+                currentValue = totalSessions.coerceAtMost(20),
+                targetValue = 20
             ),
             AchievementBadge(
                 id = "speed_750",
                 titleIt = "Mente Scattante",
                 descriptionIt = "Supera 750 pt nell'Indice di Velocità",
                 unlocked = profile.speedIndex >= 750,
-                progressLabelIt = "${profile.speedIndex}/750"
+                progressLabelIt = "${profile.speedIndex}/750",
+                tier = BadgeTier.PLATINUM,
+                category = BadgeCategory.PRECISION,
+                currentValue = profile.speedIndex.coerceAtMost(750),
+                targetValue = 750
             )
         )
+    }
+
+    /**
+     * Merges live milestone evaluation with badges permanently persisted in Firestore.
+     * Once a badge is stored in Firestore, it stays permanently unlocked even if transient
+     * metrics (like harmony index) fluctuate later, and displays its server unlock timestamp.
+     */
+    fun mergeWithPersistedBadges(
+        evaluated: List<AchievementBadge>,
+        persisted: List<UserBadge>
+    ): List<AchievementBadge> {
+        val persistedById = persisted.associateBy { it.badgeId.ifBlank { it.id } }
+        return evaluated.map { badge ->
+            val saved = persistedById[badge.id]
+            if (saved != null) {
+                badge.copy(
+                    unlocked = true,
+                    currentValue = maxOf(badge.currentValue, badge.targetValue),
+                    unlockedAtEpochMs = saved.unlockedAt?.toDate()?.time,
+                    storedInCloud = true
+                )
+            } else {
+                badge
+            }
+        }
+    }
+
+    /**
+     * Returns newly satisfied milestone badges that are not yet stored in Firestore.
+     */
+    fun findNewlyUnlockedBadges(
+        evaluated: List<AchievementBadge>,
+        persisted: List<UserBadge>
+    ): List<AchievementBadge> {
+        val existingIds = persisted.map { it.badgeId.ifBlank { it.id } }.toSet()
+        return evaluated.filter { it.unlocked && it.id !in existingIds }
     }
 }

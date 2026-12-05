@@ -276,6 +276,100 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserBadge": {
+      "title": "UserBadge",
+      "description": "Immutable record of a training milestone badge unlocked by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "badgeId": {
+          "type": "string",
+          "description": "Deterministic milestone badge identifier matching the document ID."
+        },
+        "titleIt": {
+          "type": "string",
+          "description": "Italian display title of the unlocked badge (1-60 chars)."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["BRONZE", "SILVER", "GOLD", "PLATINUM"],
+          "description": "Visual rarity tier of the badge."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["STREAK", "PRECISION", "EXPLORER", "MASTERY"],
+          "description": "Milestone category grouping."
+        },
+        "milestoneValue": {
+          "type": "integer",
+          "description": "Recorded milestone metric value achieved when unlocked (0-100000)."
+        },
+        "unlockedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when the badge was unlocked."
+        }
+      },
+      "required": [
+        "userId",
+        "badgeId",
+        "titleIt",
+        "tier",
+        "category",
+        "milestoneValue",
+        "unlockedAt"
+      ]
+    },
+    "UserFeedback": {
+      "title": "UserFeedback",
+      "description": "Immutable bug report or improvement suggestion submitted directly by an authenticated user to the development team.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Author Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Author display name at submission time (1-50 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["BUG", "IMPROVEMENT", "OTHER"],
+          "description": "Type of feedback submitted."
+        },
+        "message": {
+          "type": "string",
+          "description": "User feedback body (5-1000 chars)."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "App version string when feedback was submitted (1-30 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NEW"],
+          "description": "Initial triage status set on creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "category",
+        "message",
+        "appVersion",
+        "status",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -290,6 +384,14 @@
     "/users/{userId}/dailyStats/{dateId}": {
       "schema": { "$ref": "#/entities/DailyStat" },
       "description": "Normalized per-day aggregated stats and 4-pillar daily ring completion."
+    },
+    "/users/{userId}/badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/UserBadge" },
+      "description": "Immutable per-user unlocked training milestone badges with server unlock timestamps."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/UserFeedback" },
+      "description": "User-submitted bug reports and improvement suggestions sent from the main dashboard."
     }
   }
 }

@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +65,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.example.R
 import com.example.data.firebase.GoogleSignInHelper
 import com.example.data.firebase.GoogleSignInResult
+import com.example.ui.components.AmbientAuraBackdrop
+import com.example.ui.components.ShimmerPrimaryButton
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import com.example.ui.theme.LocalThemeManager
@@ -93,6 +105,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
+    val adaptive = LocalAdaptiveLayout.current
     val themeManager = LocalThemeManager.current
 
     var isLoading by remember { mutableStateOf(false) }
@@ -126,19 +139,15 @@ fun AuthScreen(
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle geometric background atmosphere
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = pillars.memory.copy(alpha = 0.08f),
-                radius = size.minDimension * 0.42f,
-                center = Offset(size.width * 0.88f, size.height * 0.14f)
-            )
-            drawCircle(
-                color = pillars.logic.copy(alpha = 0.08f),
-                radius = size.minDimension * 0.36f,
-                center = Offset(size.width * 0.12f, size.height * 0.84f)
-            )
-        }
+        // Living ambient aura + soft editorial wave backdrop
+        Image(
+            painter = painterResource(id = R.drawable.img_neural_hero_art),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = if (style.isDark) 0.14f else 0.18f,
+            modifier = Modifier.fillMaxSize()
+        )
+        AmbientAuraBackdrop()
 
         // Top-right quick Light / Dark theme toggle
         if (themeManager != null) {
@@ -158,20 +167,31 @@ fun AuthScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Emblem
+        val floatTransition = rememberInfiniteTransition(label = "emblem_float")
+        val floatOffsetY by floatTransition.animateFloat(
+            initialValue = -4f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "emblem_y"
+        )
+
+        val brandColumn: @Composable (Modifier) -> Unit = { colMod ->
+            Column(
+                modifier = colMod,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+            // Floating Emblem with soft luminous shadow
             Surface(
                 shape = RoundedCornerShape(26.dp),
                 color = Color(0xFF0F172A),
-                shadowElevation = 6.dp,
-                modifier = Modifier.size(84.dp)
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.5.dp, Color(0xFF2DD4BF).copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .size(86.dp)
+                    .graphicsLayer { translationY = floatOffsetY }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -236,7 +256,7 @@ fun AuthScreen(
                     AuthFeatureRow(
                         icon = Icons.Rounded.CloudDone,
                         title = "Sync Cloud + Cache Offline",
-                        subtitle = "I tuoi 21 giochi, livelli e streak restano al sicuro anche cambiando telefono."
+                        subtitle = "I tuoi 17 giochi selezionati, livelli e streak restano al sicuro anche cambiando telefono."
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.AutoAwesome,
@@ -250,9 +270,14 @@ fun AuthScreen(
                     )
                 }
             }
+            }
+        }
 
-            Spacer(Modifier.height(24.dp))
-
+        val actionsColumn: @Composable (Modifier) -> Unit = { colMod ->
+            Column(
+                modifier = colMod,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             if (errorMessage != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
@@ -270,7 +295,7 @@ fun AuthScreen(
                 }
             }
 
-            Button(
+            ShimmerPrimaryButton(
                 onClick = {
                     errorMessage = null
                     isLoading = true
@@ -300,10 +325,6 @@ fun AuthScreen(
                 },
                 enabled = !isLoading,
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -471,6 +492,36 @@ fun AuthScreen(
                     text = stringResource(R.string.privacy_link_button),
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
+            }
+        }
+
+        if (adaptive.useTwoPaneLayout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 1020.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 32.dp)
+                    .testTag("auth_tablet_two_pane"),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                brandColumn(Modifier.weight(1.05f))
+                actionsColumn(Modifier.weight(0.95f))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                brandColumn(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(24.dp))
+                actionsColumn(Modifier.fillMaxWidth())
             }
         }
     }

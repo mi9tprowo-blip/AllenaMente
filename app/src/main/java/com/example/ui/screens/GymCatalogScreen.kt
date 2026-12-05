@@ -2,22 +2,27 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -66,7 +71,12 @@ import com.example.data.model.TrainingSession
 import com.example.data.model.UserProfile
 import com.example.engine.GuidedProgramProgress
 import com.example.engine.GuidedProgramType
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.components.AmbientAuraBackdrop
 import com.example.ui.components.GameMiniTrendSparkline
+import com.example.ui.components.ShimmerPrimaryButton
+import com.example.ui.components.tactilePressScale
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import kotlin.math.roundToInt
@@ -89,6 +99,7 @@ fun GymCatalogScreen(
 ) {
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
+    val adaptive = LocalAdaptiveLayout.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedPillar by remember { mutableStateOf<CognitivePillar?>(null) }
     var showOnlyFavorites by remember { mutableStateOf(false) }
@@ -110,6 +121,10 @@ fun GymCatalogScreen(
 
     val coreGames = remember(filteredGames) { filteredGames.filter { !it.bonusPremium } }
     val bonusGames = remember(filteredGames) { filteredGames.filter { it.bonusPremium } }
+    val activeTabletGame = remember(selectedGameForSheet, filteredGames) {
+        selectedGameForSheet ?: filteredGames.firstOrNull() ?: GAMES_CATALOG.first()
+    }
+    val gridColumns = adaptive.catalogColumns
 
     fun pillarColor(p: CognitivePillar): Color = when (p) {
         CognitivePillar.LOGIC -> pillars.logic
@@ -118,9 +133,13 @@ fun GymCatalogScreen(
         CognitivePillar.EMPATHY -> pillars.empathy
     }
 
+    val catalogListPane: @Composable (Modifier) -> Unit = { listMod ->
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        modifier = listMod,
+        contentPadding = PaddingValues(
+            horizontal = if (adaptive.isTabletOrFoldable) 20.dp else 18.dp,
+            vertical = 14.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -386,7 +405,7 @@ fun GymCatalogScreen(
                     game = game,
                     unlockedLevel = unlocked,
                     accent = accent,
-                    borderWidth = style.cardBorderWidth,
+                    borderWidth = if (adaptive.useTwoPaneLayout && activeTabletGame.id == game.id) 2.dp else style.cardBorderWidth,
                     isBonusSpotlight = true,
                     isFavorite = game.id in favoritesSet,
                     onToggleFavorite = { onToggleFavorite(game.id) },
@@ -405,25 +424,26 @@ fun GymCatalogScreen(
                 )
             }
 
-            items(coreGames.chunked(2), key = { row -> row.joinToString("_") { it.id } }) { pair ->
+            items(coreGames.chunked(gridColumns), key = { row -> row.joinToString("_") { it.id } }) { chunk ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    pair.forEach { game ->
+                    chunk.forEach { game ->
+                        val isSelectedOnTablet = adaptive.useTwoPaneLayout && activeTabletGame.id == game.id
                         GameCatalogCard(
                             game = game,
                             unlockedLevel = profile.unlockedLevelFor(game.id),
                             accent = pillarColor(game.pillar),
-                            borderWidth = style.cardBorderWidth,
-                            isBonusSpotlight = false,
+                            borderWidth = if (isSelectedOnTablet) 2.dp else style.cardBorderWidth,
+                            isBonusSpotlight = isSelectedOnTablet,
                             isFavorite = game.id in favoritesSet,
                             onToggleFavorite = { onToggleFavorite(game.id) },
                             onClick = { selectedGameForSheet = game },
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (pair.size == 1) {
+                    repeat(gridColumns - chunk.size) {
                         Spacer(Modifier.weight(1f))
                     }
                 }
@@ -432,33 +452,134 @@ fun GymCatalogScreen(
 
         item { Spacer(Modifier.height(14.dp)) }
     }
+    }
 
-    // Feature #2: Rich Pre-Game Detail Sheet (Personal Best, Mini Trend Sparkline, Level Selector & Penalty-Free Practice Mode)
-    val game = selectedGameForSheet
-    if (game != null) {
-        val unlocked = profile.unlockedLevelFor(game.id)
-        var chosenLevel by remember(game.id) { mutableFloatStateOf(unlocked.toFloat()) }
-        var localZen by remember(game.id) { mutableStateOf(profile.zenFlowMode && game.supportsZenMode) }
-        val accent = pillarColor(game.pillar)
-        val isFav = game.id in favoritesSet
-        val gameHistory = remember(sessions, game.id) {
-            sessions.filter { it.gameId == game.id }
-        }
-        val personalBest = remember(gameHistory) { gameHistory.maxOfOrNull { it.score } ?: 0 }
-        val avgAcc = remember(gameHistory) {
-            if (gameHistory.isEmpty()) 0 else gameHistory.map { it.accuracyPercent }.average().toInt()
-        }
-        val recentScoresAsc = remember(gameHistory) {
-            gameHistory.take(8).reversed().map { it.score }
-        }
-
-        ModalBottomSheet(onDismissRequest = { selectedGameForSheet = null }) {
-            Column(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AmbientAuraBackdrop()
+        if (adaptive.useTwoPaneLayout) {
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxSize()
+                    .testTag("catalog_tablet_list_detail"),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                catalogListPane(Modifier.weight(1.4f).fillMaxHeight())
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 3.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(top = 14.dp, end = 20.dp, bottom = 14.dp)
+                        .testTag("tablet_game_detail_pane")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                    ) {
+                        GamePreLaunchDetailContent(
+                            game = activeTabletGame,
+                            profile = profile,
+                            sessions = sessions,
+                            accent = pillarColor(activeTabletGame.pillar),
+                            favoriteAccent = pillars.logic,
+                            isFav = activeTabletGame.id in favoritesSet,
+                            onToggleFavorite = { onToggleFavorite(activeTabletGame.id) },
+                            onLaunchGame = { lv, zen -> onLaunchGame(activeTabletGame.id, lv, zen) },
+                            onLaunchPractice = { lv -> onLaunchPractice(activeTabletGame.id, lv) },
+                            onShareDuelChallenge = { lv -> onShareDuelChallenge(activeTabletGame.id, lv) }
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                catalogListPane(
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 860.dp)
+                        .fillMaxHeight()
+                )
+            }
+        }
+    }
+
+    if (!adaptive.useTwoPaneLayout) {
+        // Feature #2: Rich Pre-Game Detail Sheet on phones & Medium screens
+        val game = selectedGameForSheet
+        if (game != null) {
+            ModalBottomSheet(onDismissRequest = { selectedGameForSheet = null }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                ) {
+                    GamePreLaunchDetailContent(
+                        game = game,
+                        profile = profile,
+                        sessions = sessions,
+                        accent = pillarColor(game.pillar),
+                        favoriteAccent = pillars.logic,
+                        isFav = game.id in favoritesSet,
+                        onToggleFavorite = { onToggleFavorite(game.id) },
+                        onLaunchGame = { lv, zen ->
+                            selectedGameForSheet = null
+                            onLaunchGame(game.id, lv, zen)
+                        },
+                        onLaunchPractice = { lv ->
+                            selectedGameForSheet = null
+                            onLaunchPractice(game.id, lv)
+                        },
+                        onShareDuelChallenge = { lv ->
+                            selectedGameForSheet = null
+                            onShareDuelChallenge(game.id, lv)
+                        }
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GamePreLaunchDetailContent(
+    game: GameDefinition,
+    profile: UserProfile,
+    sessions: List<TrainingSession>,
+    accent: Color,
+    favoriteAccent: Color,
+    isFav: Boolean,
+    onToggleFavorite: () -> Unit,
+    onLaunchGame: (level: Int, zenMode: Boolean) -> Unit,
+    onLaunchPractice: (level: Int) -> Unit,
+    onShareDuelChallenge: (level: Int) -> Unit
+) {
+    val unlocked = profile.unlockedLevelFor(game.id)
+    var chosenLevel by remember(game.id, unlocked) { mutableFloatStateOf(unlocked.toFloat()) }
+    var localZen by remember(game.id, profile.zenFlowMode) { mutableStateOf(profile.zenFlowMode && game.supportsZenMode) }
+    val gameHistory = remember(sessions, game.id) {
+        sessions.filter { it.gameId == game.id }
+    }
+    val personalBest = remember(gameHistory) { gameHistory.maxOfOrNull { it.score } ?: 0 }
+    val avgAcc = remember(gameHistory) {
+        if (gameHistory.isEmpty()) 0 else gameHistory.map { it.accuracyPercent }.average().toInt()
+    }
+    val recentScoresAsc = remember(gameHistory) {
+        gameHistory.take(8).reversed().map { it.score }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -476,7 +597,7 @@ fun GymCatalogScreen(
                         )
                     }
                     IconButton(
-                        onClick = { onToggleFavorite(game.id) },
+                        onClick = onToggleFavorite,
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("sheet_favorite_toggle")
@@ -484,7 +605,7 @@ fun GymCatalogScreen(
                         Icon(
                             imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             contentDescription = if (isFav) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
-                            tint = if (isFav) pillars.logic else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (isFav) favoriteAccent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -578,12 +699,8 @@ fun GymCatalogScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        val lv = chosenLevel.roundToInt()
-                        selectedGameForSheet = null
-                        onLaunchGame(game.id, lv, localZen)
-                    },
+                ShimmerPrimaryButton(
+                    onClick = { onLaunchGame(chosenLevel.roundToInt(), localZen) },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -600,11 +717,7 @@ fun GymCatalogScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            val lv = chosenLevel.roundToInt()
-                            selectedGameForSheet = null
-                            onLaunchPractice(game.id, lv)
-                        },
+                        onClick = { onLaunchPractice(chosenLevel.roundToInt()) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -617,11 +730,7 @@ fun GymCatalogScreen(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            val lv = chosenLevel.roundToInt()
-                            selectedGameForSheet = null
-                            onShareDuelChallenge(game.id, lv)
-                        },
+                        onClick = { onShareDuelChallenge(chosenLevel.roundToInt()) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -632,11 +741,7 @@ fun GymCatalogScreen(
                         Text("Sfida 1v1", maxLines = 1)
                     }
                 }
-
-                Spacer(Modifier.height(14.dp))
             }
-        }
-    }
 }
 
 @Composable
@@ -674,21 +779,34 @@ private fun GameCatalogCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = if (isBonusSpotlight) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(
             borderWidth,
-            if (isBonusSpotlight) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+            if (isBonusSpotlight) accent.copy(alpha = 0.58f) else MaterialTheme.colorScheme.outlineVariant
         ),
-        modifier = modifier.testTag("game_card_${game.id}")
+        elevation = CardDefaults.cardElevation(defaultElevation = if (borderWidth > 1.dp) 0.dp else 2.dp),
+        modifier = modifier
+            .tactilePressScale(interactionSource, pressedScale = 0.965f)
+            .testTag("game_card_${game.id}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            accent.copy(alpha = if (isBonusSpotlight) 0.13f else 0.05f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
