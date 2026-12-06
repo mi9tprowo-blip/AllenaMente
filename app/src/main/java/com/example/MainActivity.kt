@@ -1,6 +1,15 @@
 package com.example
 
 import android.content.Intent
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.outlined.Today
+import com.example.ui.components.ProfileAvatarButton
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ProgressScreen
+import com.example.ui.screens.TrainScreen
+import com.example.ui.screens.TodayScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ShortNavigationBar
@@ -120,13 +129,9 @@ import com.example.ui.components.WeeklyTournamentSheet
 import com.example.ui.screens.AnalyticsConsentDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GameSessionScreen
-import com.example.ui.screens.GymCatalogScreen
-import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.InitialCalibrationDialog
 import com.example.ui.screens.OnboardingTermsDialog
 import com.example.ui.screens.PrivacyPolicyScreen
-import com.example.ui.screens.ResultsDashboardScreen
-import com.example.ui.screens.SettingsBottomSheet
 import com.example.ui.theme.AllenaMenteTheme
 import com.example.ui.theme.GlobalThemeManager
 import com.example.ui.theme.LocalStyleTokens
@@ -149,13 +154,14 @@ private data class MainNavTab(
 )
 
 private val MainNavTabs = listOf(
-    MainNavTab(R.string.nav_home, Icons.Outlined.Home, Icons.Rounded.Home, "tab_home"),
+    MainNavTab(R.string.nav_home, Icons.Outlined.Today, Icons.Rounded.Today, "tab_home"),
     MainNavTab(R.string.nav_exercises, Icons.Outlined.FitnessCenter, Icons.Rounded.FitnessCenter, "tab_exercises"),
-    MainNavTab(R.string.nav_results, Icons.Outlined.BarChart, Icons.Rounded.BarChart, "tab_results")
+    MainNavTab(R.string.nav_results, Icons.Outlined.Insights, Icons.Rounded.Insights, "tab_results")
 )
 
 private sealed interface ShellDestination {
     data object Privacy : ShellDestination
+    data object Profile : ShellDestination
     data class Game(val launch: ActiveGameLaunch) : ShellDestination
     data object Main : ShellDestination
 }
@@ -447,7 +453,7 @@ private fun AuthenticatedAllenaMenteShell(
     var programProgress by remember(context) { mutableStateOf(GuidedProgramStore.load(context)) }
     // Saved across rotation / theme changes (it used to reset to Home every time).
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Home, 1=Esercizi, 2=Risultati
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showRecoveryDialog by remember { mutableStateOf(false) }
@@ -550,12 +556,12 @@ private fun AuthenticatedAllenaMenteShell(
             activeGame != null -> "game_${activeGame?.gameId}" to "GameSessionScreen"
             showTutorial -> "tutorial_dialog" to "AllenaMenteTutorialDialog"
             showFeedbackDialog -> "feedback_dialog" to "UserFeedbackDialog"
-            showSettings -> "settings_sheet" to "SettingsBottomSheet"
+            showSettings -> "profile" to "ProfileScreen"
             !loadedTermsAccepted -> "onboarding_terms" to "OnboardingTermsDialog"
             showCalibration -> "initial_calibration" to "InitialCalibrationDialog"
-            selectedTab == 0 -> "home_dashboard" to "HomeDashboardScreen"
-            selectedTab == 1 -> "gym_catalog" to "GymCatalogScreen"
-            else -> "results_dashboard" to "ResultsDashboardScreen"
+            selectedTab == 0 -> "today" to "TodayScreen"
+            selectedTab == 1 -> "train" to "TrainScreen"
+            else -> "progress" to "ProgressScreen"
         }
         analytics.logScreenView(screenName, screenClass)
     }
@@ -581,12 +587,13 @@ private fun AuthenticatedAllenaMenteShell(
         val shellDestination: ShellDestination = when {
             showPrivacyPolicy -> ShellDestination.Privacy
             currentGame != null -> ShellDestination.Game(currentGame)
+            showSettings -> ShellDestination.Profile
             else -> ShellDestination.Main
         }
 
         // Back: Privacy -> app, secondary tab -> Home (the game screen handles its own Back).
         BackHandler(enabled = showPrivacyPolicy) { showPrivacyPolicy = false }
-        BackHandler(enabled = !showPrivacyPolicy && currentGame == null && selectedTab != 0) { selectedTab = 0 }
+        BackHandler(enabled = !showPrivacyPolicy && !showSettings && currentGame == null && selectedTab != 0) { selectedTab = 0 }
 
         val motion = MaterialTheme.motionScheme
         AnimatedContent(
@@ -605,6 +612,78 @@ private fun AuthenticatedAllenaMenteShell(
             when (destination) {
                 is ShellDestination.Privacy -> {
                     PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false })
+                }
+
+                is ShellDestination.Profile -> {
+                    ProfileScreen(
+                        profile = profile,
+                        userEmail = userEmail,
+                        isCloudSynced = !isProvisionalMode,
+                        themeMode = globalThemeState.themeMode,
+                        onSelectThemeMode = { mode ->
+                            themeManager.setThemeMode(mode)
+                            analytics.logPreferenceChanged("theme_mode", mode.name)
+                        },
+                        generationalPreset = globalThemeState.preset,
+                        onSelectGenerationalPreset = { preset ->
+                            themeManager.setPreset(preset)
+                            analytics.logPreferenceChanged("generational_preset", preset.name)
+                            if (preset.preferZenDefault && !profile.zenFlowMode) {
+                                viewModel.updatePreferences(zenFlowMode = true)
+                            }
+                        },
+                        selectedSoundscape = selectedSoundscape,
+                        onSelectSoundscape = { scape ->
+                            FocusSoundscapeEngine.selectSoundscape(context, scape)
+                            analytics.logPreferenceChanged("focus_soundscape", scape.name)
+                        },
+                        onBack = { showSettings = false },
+                        onSelectTheme = { theme ->
+                            themeManager.setAppTheme(theme)
+                            viewModel.updatePreferences(theme = theme)
+                        },
+                        onSelectMascot = { mascot -> viewModel.updatePreferences(mascot = mascot) },
+                        onToggleSound = { enabled -> viewModel.updatePreferences(soundEnabled = enabled) },
+                        hapticsEnabled = hapticsEnabled,
+                        onToggleHaptics = { enabled ->
+                            HapticsHelper.setEnabled(context, enabled)
+                            analytics.logPreferenceChanged("haptics_enabled", enabled.toString())
+                        },
+                        onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },
+                        onToggleReminder = { enabled -> viewModel.updatePreferences(reminderEnabled = enabled) },
+                        onSelectReminderTime = { h, m -> viewModel.updatePreferences(reminderHour = h, reminderMinute = m) },
+                        analyticsEnabled = analyticsEnabled,
+                        onToggleAnalytics = { enabled -> viewModel.setAnalyticsEnabled(enabled) },
+                        onOpenTutorial = {
+                            analytics.logTutorialBegin()
+                            showTutorial = true
+                        },
+                        onOpenFeedback = {
+                            viewModel.resetFeedbackState()
+                            showFeedbackDialog = true
+                        },
+                        onOpenPrivacyPolicy = { showPrivacyPolicy = true },
+                        onExportGdprJson = {
+                            analytics.logShare("gdpr_export_json", "user_data")
+                            viewModel.exportUserDataJson { json ->
+                                // Shared as a file via FileProvider: large exports passed as EXTRA_TEXT
+                                // crashed with TransactionTooLargeException.
+                                runCatching { GdprExportSharer.share(context, json) }
+                                    .onFailure { viewModel.showMessage("Impossibile preparare il file di esportazione.") }
+                            }
+                        },
+                        onConfirmFullReset = {
+                            showSettings = false
+                            viewModel.deleteAllUserData(onDeleted = {
+                                LocalDataCleaner.clearAll(context)
+                                onSignOut()
+                            })
+                        },
+                        onSignOut = {
+                            showSettings = false
+                            onSignOut()
+                        }
+                    )
                 }
 
                 is ShellDestination.Game -> {
@@ -672,50 +751,6 @@ private fun AuthenticatedAllenaMenteShell(
                 is ShellDestination.Main -> {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                if (isProvisionalMode) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        tonalElevation = 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("provisional_mode_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LockOpen,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.provisional_mode_banner),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                            TextButton(
-                                onClick = onSignOut,
-                                modifier = Modifier.testTag("provisional_mode_exit_button")
-                            ) {
-                                Text(text = stringResource(R.string.provisional_mode_exit))
-                            }
-                        }
-                    }
-                }
-            },
             bottomBar = {
                 if (!adaptive.useNavigationRail) {
                     // Material 3 Expressive short navigation bar (pill indicator, spring motion).
@@ -781,21 +816,7 @@ private fun AuthenticatedAllenaMenteShell(
                             )
                         }
                         Spacer(Modifier.height(24.dp))
-                        IconButton(
-                            onClick = {
-                                viewModel.resetFeedbackState()
-                                showFeedbackDialog = true
-                            },
-                            modifier = Modifier.size(48.dp).testTag("rail_feedback_button")
-                        ) {
-                            Icon(Icons.Rounded.Feedback, contentDescription = "Invia feedback al team")
-                        }
-                        IconButton(
-                            onClick = { showSettings = true },
-                            modifier = Modifier.size(48.dp).testTag("rail_settings_button")
-                        ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Apri Profilo e Impostazioni")
-                        }
+                        ProfileAvatarButton(profile.displayName) { showSettings = true }
                     }
                 }
 
@@ -835,7 +856,7 @@ private fun AuthenticatedAllenaMenteShell(
                             label = "main_tab_shared_axis"
                         ) { tab ->
                             when (tab) {
-                                0 -> HomeDashboardScreen(
+                                0 -> TodayScreen(
                                     profile = profile,
                                     todayStat = todayStat,
                                     todayDateKey = viewModel.todayDateKey,
@@ -843,12 +864,6 @@ private fun AuthenticatedAllenaMenteShell(
                                     balanceInsight = balanceInsight,
                                     energyCheckIn = energyCheckIn,
                                     weeklyGoalProgress = weeklyGoalProgress,
-                                    unlockedBadgesCount = unlockedBadgesCount,
-                                    totalBadgesCount = mergedBadges.size,
-                                    onSelectWeeklyGoalTarget = { days ->
-                                        WeeklyGoalStore.setTargetDays(context, days)
-                                        analytics.logPreferenceChanged("weekly_goal_days", days.toString())
-                                    },
                                     onSelectEnergyCheckIn = { viewModel.selectEnergyCheckIn(it) },
                                     onStartDailyCircuit = { viewModel.launchDailyCircuit(profile, todayStat) },
                                     onLaunchGame = { gameId ->
@@ -875,34 +890,18 @@ private fun AuthenticatedAllenaMenteShell(
                                         pendingDuel?.let { analytics.logDuelDismissed(it.gameId) }
                                         viewModel.setIncomingDuel(null)
                                     },
-                                    onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },
-                                    onToggleLightDark = { themeManager.toggleLightDark(currentStyle.isDark) },
                                     onOpenRecoveryBreak = { showRecoveryDialog = true },
-                                    onOpenWeeklyTournament = { showWeeklyTournamentSheet = true },
-                                    onLaunchMicroSpark = {
-                                        val sparkGame = AllenaMenteMicroSparkWidget.dailySparkForToday().first
-                                        viewModel.launchMicroSpark(sparkGame, profile)
-                                    },
                                     onOpenCalibration = { viewModel.openCalibration() },
-                                    onOpenTutorial = {
-                                        analytics.logTutorialBegin()
-                                        showTutorial = true
-                                    },
-                                    onOpenSettings = { showSettings = true },
-                                    onOpenFeedback = {
-                                        viewModel.resetFeedbackState()
-                                        showFeedbackDialog = true
-                                    }
+                                    onSkipCalibration = { viewModel.skipCalibration() },
+                                    onOpenProfile = { showSettings = true }
                                 )
 
-                                1 -> GymCatalogScreen(
+                                1 -> TrainScreen(
                                     profile = profile,
                                     sessions = sessions,
                                     favoriteGameIds = favoriteGameIds,
                                     programProgress = programProgress,
                                     onSelectProgram = { chosen ->
-                                        // Choosing a program no longer silently changes the app-wide
-                                        // appearance preset (text size, borders): that stays in Settings.
                                         programProgress = GuidedProgramStore.selectProgram(context, chosen)
                                         if (chosen.preferZen && !profile.zenFlowMode) {
                                             viewModel.updatePreferences(zenFlowMode = true)
@@ -917,24 +916,19 @@ private fun AuthenticatedAllenaMenteShell(
                                             source = GameLaunchSource.GYM_CATALOG
                                         )
                                     },
-                                    onToggleFavorite = { gameId ->
-                                        FavoritesStore.toggleFavorite(context, gameId)
-                                    },
+                                    onToggleFavorite = { gameId -> FavoritesStore.toggleFavorite(context, gameId) },
                                     onLaunchFavoriteCircuit = { favIds ->
-                                        viewModel.launchCustomCircuit(favIds, profile, label = "Routine Preferiti")
+                                        viewModel.launchCustomCircuit(favIds, profile, label = "Preferiti")
                                     },
                                     onOpenWeeklyTournament = { showWeeklyTournamentSheet = true },
+                                    onLaunchMicroSpark = {
+                                        val sparkGame = AllenaMenteMicroSparkWidget.dailySparkForToday().first
+                                        viewModel.launchMicroSpark(sparkGame, profile)
+                                    },
                                     onLaunchGame = { gameId, level, zen ->
-                                        viewModel.launchGame(
-                                            gameId = gameId,
-                                            level = level,
-                                            zenMode = zen,
-                                            source = GameLaunchSource.GYM_CATALOG
-                                        )
+                                        viewModel.launchGame(gameId = gameId, level = level, zenMode = zen, source = GameLaunchSource.GYM_CATALOG)
                                     },
-                                    onLaunchPractice = { gameId, level ->
-                                        viewModel.launchPracticeGame(gameId, level)
-                                    },
+                                    onLaunchPractice = { gameId, level -> viewModel.launchPracticeGame(gameId, level) },
                                     onShareDuelChallenge = { gameId, level ->
                                         analytics.logShare("duel_challenge", "${gameId}_lv$level")
                                         val seed = Mulberry32.seedFor(gameId, level, (System.currentTimeMillis() and 0xFFFFFF).toInt())
@@ -952,11 +946,12 @@ private fun AuthenticatedAllenaMenteShell(
                                             type = "text/plain"
                                             putExtra(Intent.EXTRA_TEXT, msg)
                                         }
-                                        context.startActivity(Intent.createChooser(send, "Sfida 1v1 AllenaMente"))
-                                    }
+                                        context.startActivity(Intent.createChooser(send, "Sfida un amico"))
+                                    },
+                                    onOpenProfile = { showSettings = true }
                                 )
 
-                                2 -> ResultsDashboardScreen(
+                                2 -> ProgressScreen(
                                     profile = profile,
                                     sessions = sessions,
                                     dailyStats = dailyStats,
@@ -978,12 +973,8 @@ private fun AuthenticatedAllenaMenteShell(
                                             source = GameLaunchSource.AI_COACH
                                         )
                                     },
-                                    onToggleDeepDive = { expanded ->
-                                        analytics.logResultsDeepDiveToggled(expanded)
-                                    },
-                                    onShareNeuralPass = {
-                                        analytics.logShare("neural_pass_png", "harmony_${balanceInsight.balanceIndex}")
-                                    }
+                                    onShareCard = { analytics.logShare("neural_pass_png", "harmony_${balanceInsight.balanceIndex}") },
+                                    onOpenProfile = { showSettings = true }
                                 )
                             }
                         }
@@ -1078,80 +1069,6 @@ private fun AuthenticatedAllenaMenteShell(
             )
         }
 
-        if (showSettings) {
-            SettingsBottomSheet(
-                profile = profile,
-                userEmail = userEmail,
-                badges = mergedBadges,
-                isCloudSynced = !isProvisionalMode,
-                themeMode = globalThemeState.themeMode,
-                onSelectThemeMode = { mode ->
-                    themeManager.setThemeMode(mode)
-                    analytics.logPreferenceChanged("theme_mode", mode.name)
-                },
-                generationalPreset = globalThemeState.preset,
-                onSelectGenerationalPreset = { preset ->
-                    themeManager.setPreset(preset)
-                    analytics.logPreferenceChanged("generational_preset", preset.name)
-                    if (preset.preferZenDefault && !profile.zenFlowMode) {
-                        viewModel.updatePreferences(zenFlowMode = true)
-                    }
-                },
-                selectedSoundscape = selectedSoundscape,
-                onSelectSoundscape = { scape ->
-                    FocusSoundscapeEngine.selectSoundscape(context, scape)
-                    analytics.logPreferenceChanged("focus_soundscape", scape.name)
-                },
-                onDismiss = { showSettings = false },
-                onSelectTheme = { theme ->
-                    themeManager.setAppTheme(theme)
-                    viewModel.updatePreferences(theme = theme)
-                },
-                onSelectMascot = { mascot -> viewModel.updatePreferences(mascot = mascot) },
-                onToggleSound = { enabled -> viewModel.updatePreferences(soundEnabled = enabled) },
-                hapticsEnabled = hapticsEnabled,
-                onToggleHaptics = { enabled ->
-                    HapticsHelper.setEnabled(context, enabled)
-                    analytics.logPreferenceChanged("haptics_enabled", enabled.toString())
-                },
-                onToggleZenMode = { enabled -> viewModel.updatePreferences(zenFlowMode = enabled) },
-                onToggleReminder = { enabled -> viewModel.updatePreferences(reminderEnabled = enabled) },
-                onSelectReminderTime = { h, m ->
-                    viewModel.updatePreferences(reminderHour = h, reminderMinute = m)
-                },
-                analyticsEnabled = analyticsEnabled,
-                onToggleAnalytics = { enabled -> viewModel.setAnalyticsEnabled(enabled) },
-                onOpenTutorial = {
-                    showSettings = false
-                    analytics.logTutorialBegin()
-                    showTutorial = true
-                },
-                onOpenPrivacyPolicy = {
-                    showSettings = false
-                    showPrivacyPolicy = true
-                },
-                onExportGdprJson = {
-                    analytics.logShare("gdpr_export_json", "user_data")
-                    viewModel.exportUserDataJson { json ->
-                        // Shared as a file via FileProvider: large exports passed as EXTRA_TEXT
-                        // crashed with TransactionTooLargeException.
-                        runCatching { GdprExportSharer.share(context, json) }
-                            .onFailure { viewModel.showMessage("Impossibile preparare il file di esportazione.") }
-                    }
-                },
-                onConfirmFullReset = {
-                    showSettings = false
-                    viewModel.deleteAllUserData(onDeleted = {
-                        LocalDataCleaner.clearAll(context)
-                        onSignOut()
-                    })
-                },
-                onSignOut = {
-                    showSettings = false
-                    onSignOut()
-                }
-            )
-        }
         }
     }
 }

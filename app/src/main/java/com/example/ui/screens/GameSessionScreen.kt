@@ -5,6 +5,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import com.example.R
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.ButtonDefaults
+import com.example.ui.components.pillarShape
+import com.example.ui.components.pillarColor
+import com.example.ui.components.pillarIcon
+import com.example.ui.components.onAccent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -210,21 +217,21 @@ fun GameSessionScreen(
                     onClick = requestExit,
                     modifier = Modifier.size(48.dp).testTag("game_exit_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Esci dall'esercizio")
+                    Icon(Icons.Rounded.Close, contentDescription = "Esci dall'esercizio")
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(game.titleIt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         text = buildString {
-                            append("Lv.${launch.level}")
-                            if (launch.isPracticeMode) append(" • Modalità Pratica")
+                            append("Livello ${launch.level}")
+                            if (launch.isPracticeMode) append(" • Prova")
                             if (launch.dailyCircuitStage != null) {
                                 val lbl = launch.customCircuitLabel ?: "Circuito"
                                 append(" • $lbl ${launch.dailyCircuitStage + 1}/${launch.dailyCircuitTotalStages}")
                             }
                             if (launch.tournamentSpec != null) append(" • Torneo ${launch.tournamentSpec.weekKey}")
-                            if (launch.isMicroSpark) append(" • Micro-Scintilla 60s")
+                            if (launch.isMicroSpark) append(" • Sfida lampo")
                             if (launch.duelChallenge != null) append(" • Duello 1v1")
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -276,106 +283,78 @@ fun GameSessionScreen(
             ) { activePhase ->
             when (activePhase) {
                 "tutorial" -> {
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+                    // Intro: pillar shape, rule, one action. The focus-soundscape picker that used
+                    // to sit here now lives in Profilo > Suoni e vibrazione.
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        MorphPop(
+                            key = "intro_${launch.gameId}",
+                            from = MaterialShapes.Circle,
+                            to = pillarShape(game.pillar),
+                            color = pillarColor(game.pillar),
+                            modifier = Modifier.size(128.dp)
                         ) {
-                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                Text(
-                                    text = "${game.pillar.titleIt.uppercase()} • ${game.neuroTag}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                            Text(game.titleIt, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                            Text(
-                                text = game.microTutorialIt,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                            Icon(
+                                pillarIcon(game.pillar),
+                                contentDescription = null,
+                                tint = onAccent(pillarColor(game.pillar)),
+                                modifier = Modifier.size(56.dp)
                             )
-                            if (launch.isPracticeMode) {
+                        }
+                        Text(
+                            text = game.pillar.titleIt,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = pillarColor(game.pillar)
+                        )
+                        Text(
+                            game.titleIt,
+                            style = MaterialTheme.typography.displaySmallEmphasized,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = game.microTutorialIt,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        val modeNote = when {
+                            launch.isPracticeMode -> "Prova libera: il punteggio non viene salvato."
+                            launch.zenMode -> "Senza timer: prenditi il tempo che ti serve."
+                            else -> null
+                        }
+                        if (modeNote != null) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                                 Text(
-                                    text = "Modalità Pratica senza penalità: prova liberamente la meccanica senza modificare punteggi o statistiche.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    textAlign = TextAlign.Center
-                                )
-                            } else if (launch.zenMode) {
-                                Text(
-                                    text = "Modalità Flusso Zen attiva: nessun timer, concentrati sul ragionamento.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center
+                                    modeNote,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
-                            if (profile.soundEnabled) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.GraphicEq,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "Paesaggio Sonoro Focus",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        FocusSoundscape.entries.forEach { scape ->
-                                            FilterChip(
-                                                selected = selectedSoundscape == scape,
-                                                onClick = { FocusSoundscapeEngine.selectSoundscape(context, scape) },
-                                                label = { Text(scape.labelIt, style = MaterialTheme.typography.labelSmall) }
-                                            )
-                                        }
-                                    }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                if (launch.zenMode || launch.isPracticeMode) {
+                                    playStartMs = System.currentTimeMillis()
+                                    phase = "playing"
+                                } else {
+                                    phase = "countdown"
                                 }
-                            }
-                            ShimmerPrimaryButton(
-                                onClick = {
-                                    if (launch.zenMode || launch.isPracticeMode) {
-                                        playStartMs = System.currentTimeMillis()
-                                        phase = "playing"
-                                    } else {
-                                        phase = "countdown"
-                                    }
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("game_begin_button")
-                            ) {
-                                Text(
-                                    text = when {
-                                        launch.isPracticeMode -> "Avvia Prova Guidata"
-                                        launch.zenMode -> "Inizia in Flusso Zen"
-                                        else -> "Pronto! (3-2-1)"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            contentPadding = ButtonDefaults.MediumContentPadding,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(ButtonDefaults.MediumContainerHeight)
+                                .testTag("game_begin_button")
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
+                            Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                            Text("Inizia", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }

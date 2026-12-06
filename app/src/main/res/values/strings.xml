@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">AllenaMente</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_exercises">Esercizi</string>
-    <string name="nav_results">Risultati</string>
+    <string name="nav_home">Oggi</string>
+    <string name="nav_exercises">Allenati</string>
+    <string name="nav_results">Progressi</string>
     <string name="auth_title">AllenaMente</string>
     <string name="auth_subtitle">Palestra cognitiva quotidiana per Logica, Memoria, Riflessi ed Empatia. Sync sicuro su cloud e Coach AI personalizzato.</string>
     <string name="auth_google_button">Accedi con Google</string>
