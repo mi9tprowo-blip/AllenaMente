@@ -53,7 +53,7 @@ object WeeklyStoryEngine {
         val avgAcc = weekSessions.map { it.accuracyPercent }.average().toInt().coerceIn(0, 100)
 
         // Peak time-of-day window from actual session timestamps
-        val bucketScores = mutableMapOf("Mattina (06-12)" to mutableListOf<Int>(), "Pomeriggio (12-18)" to mutableListOf<Int>(), "Sera (18-24)" to mutableListOf<Int>())
+        val bucketScores = mutableMapOf("Mattina (05-12)" to mutableListOf<Int>(), "Pomeriggio (12-18)" to mutableListOf<Int>(), "Sera (18-05)" to mutableListOf<Int>())
         val cal = Calendar.getInstance()
         for (s in weekSessions) {
             val date = s.createdAt?.toDate()
@@ -61,9 +61,9 @@ object WeeklyStoryEngine {
                 cal.time = date
                 val hour = cal.get(Calendar.HOUR_OF_DAY)
                 val bucket = when (hour) {
-                    in 5..11 -> "Mattina (06-12)"
+                    in 5..11 -> "Mattina (05-12)"
                     in 12..17 -> "Pomeriggio (12-18)"
-                    else -> "Sera (18-24)"
+                    else -> "Sera (18-05)"
                 }
                 bucketScores[bucket]?.add(s.accuracyPercent)
             }

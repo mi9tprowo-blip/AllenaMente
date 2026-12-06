@@ -1,0 +1,182 @@
+# AllenaMente — Analisi completa dei problemi
+
+> Analisi del repository `mi9tprowo-blip/AllenaMente` (commit `37bf6da`), app Android Jetpack Compose + Firebase,
+> ~22.000 righe Kotlin in 60 file. Ogni voce indica **dove** si trova il problema, **perché** è un problema
+> e la **correzione** prevista. Legenda gravità: 🔴 critico · 🟠 alto · 🟡 medio · 🔵 basso / miglioria.
+>
+> Lo stato di ciascuna voce dopo l'intervento è riportato nella sezione finale «Stato delle correzioni».
+
+---
+
+## 1. Problemi di codice e logica
+
+### 1.1 Dati, progressi e sincronizzazione
+
+| # | Gravità | Problema | Dove | Dettaglio |
+|---|---|---|---|---|
+| C1 | 🔴 | **La schermata risultati non appare offline** | `AllenaMenteViewModel.finishActiveGame`, `AllenaMenteRepository.recordSessionAndProgress` | Il risultato viene mostrato solo dopo `set().await()` / `update().await()` su Firestore. I `Task` di scrittura Firestore si completano solo con la conferma del server: senza rete la partita resta bloccata sulla schermata di gioco. L'app si presenta come «offline-first» ma non lo è. |
+| C2 | 🔴 | **Serie (streak) sbagliata in modalità locale** | `AllenaMenteViewModel.recordProvisionalSession` e `projectPostSessionState` | La serie viene incrementata con `currentStreak + 1` anche se l'ultimo allenamento è di 10 giorni prima: non c'è il controllo del distacco in giorni né del «Ghiaccio della Serie». La logica è diversa da quella del repository cloud, quindi badge e banner calcolati in locale divergono dal dato salvato. |
+| C3 | 🟠 | **Logica di progressione triplicata** | ViewModel (2 copie) + Repository | Calcolo di serie, sblocco livello, blend dei pilastri, Indice di Velocità e statistiche giornaliere è copiato tre volte con piccole differenze. Ogni modifica futura rischia nuove incoerenze. |
+| C4 | 🟠 | **Scritture non atomiche** | `recordSessionAndProgress` | Sessione, statistica giornaliera e profilo sono scritti con tre chiamate separate (più una lettura). Se una fallisce a metà i dati restano incoerenti (es. sessione salvata ma livello non sbloccato). Nessun uso di `WriteBatch`/`FieldValue.increment`. |
+| C5 | 🟠 | **Modalità provvisoria: tutti i dati persi alla chiusura** | `AllenaMenteViewModel` (`localProfile`, `localSessions`…) | I progressi locali vivono solo in memoria: basta che Android chiuda il processo per perdere tutto. |
+| C6 | 🟠 | **Cambio di giorno non gestito** | `AllenaMenteViewModel.todayDateKey` | `todayDateKey` è un `val` calcolato alla creazione del ViewModel: se l'app resta aperta oltre la mezzanotte le sessioni vengono registrate sul giorno precedente e gli anelli non si azzerano. |
+| C7 | 🟡 | **Calcolo dei giorni errato con l'ora legale** | `AllenaMenteRepository.daysBetween` | `TimeUnit.MILLISECONDS.toDays` tronca: nel giorno del cambio d'ora (23 h) la distanza risulta 0 giorni, e un buco di 2 giorni può valere 1. |
+| C8 | 🟡 | **Ogni partita è registrata come «duello» nelle statistiche** | `GameSessionScreen` (`duelSeed = launch.seed`) | `SessionResult.duelSeed` viene sempre valorizzato, quindi `logGameEnd(isDuel = duelSeed != null)` è sempre `true` e su Firestore ogni sessione ha un `duelSeed`. |
+| C9 | 🟡 | **Torneo settimanale non equo** | `GameSessionScreen` → «Nuovo Schema» | Nel torneo (seed comune a tutti) il pulsante «Nuovo Schema» rigioca con `seed + 101` mantenendo il `tournamentSpec`: il punteggio entra in classifica pur essendo ottenuto su uno schema diverso. Stesso problema nei duelli. |
+| C10 | 🟡 | **Sfida 1v1 dal catalogo con punteggio inventato** | `MainActivity` (`onShareDuelChallenge`) | Il messaggio condiviso dichiara `750 pt, 85%, 680 ms` scritti nel codice: l'amico riceve un «record da battere» falso. |
+| C11 | 🟡 | **Evento «circuito completato» sbagliato** | `logFinishedGameAnalytics` | Viene inviato solo se `stage == 3`, ma il circuito può avere 2–5 tappe (dipende dal check-in energia) e i circuiti personalizzati hanno lunghezze diverse. |
+| C12 | 🟡 | **Widget con dati falsi o vecchi** | `MainActivity`, `AllenaMenteMicroSparkWidget` | Dopo una partita il widget mostra `anelli + 1` anche se il pilastro era già completato. Lo snapshot non ha data: il giorno dopo mostra ancora «4/4». |
+| C13 | 🟡 | **Export GDPR fragile** | `MainActivity.onExportGdprJson` | Il JSON (fino a 200 sessioni + statistiche) viene passato come `EXTRA_TEXT` in un Intent: oltre ~500 KB va in `TransactionTooLargeException` (crash). Inoltre i `Timestamp` Firestore vengono scritti come `"Timestamp(seconds=…)"`. |
+| C14 | 🟡 | **Cancellazione dati lenta e incompleta** | `deleteAllUserData` | Un documento alla volta con `await()` (centinaia di round-trip); l'account Firebase Auth non viene eliminato; preferenze locali (preferiti, obiettivo settimanale, percorso 14 giorni, promemoria, widget) restano sul dispositivo nonostante il messaggio «dati cloud e locali eliminati». |
+| C15 | 🔵 | **Stato `!!` e cast ripetuti** | `MainActivity` (`activeGame!!`, `snackbarMsg!!`, `profileUi as …`) | Smart-cast mancati su delegati di stato; funzionano ma sono fragili. |
+
+### 1.2 Navigazione, ciclo di vita, stabilità
+
+| # | Gravità | Problema | Dove | Dettaglio |
+|---|---|---|---|---|
+| C16 | 🟠 | **Il tasto Indietro durante una partita la abbandona senza conferma** | `GameSessionScreen` (`BackHandler { onExit() }`) | Uno swipe involontario fa perdere la partita in corso. |
+| C17 | 🟡 | **Stato UI perso con rotazione / cambio tema** | `MainActivity` (`selectedTab`, dialog) | Tutto usa `remember` e nessun `rememberSaveable`: ruotando il telefono si torna sempre alla Home. |
+| C18 | 🟡 | **Privacy Policy senza gestione del Back** | `ShellDestination.Privacy` | Dentro l'app autenticata il tasto Indietro chiude l'app invece di tornare alla Home. |
+| C19 | 🟡 | **`MainActivity` con `launchMode` standard** | `AndroidManifest.xml` | Widget e notifiche con `CLEAR_TOP` ricreano l'Activity (flash, stato perso) invece di consegnare il nuovo Intent a quella esistente. |
+| C20 | 🟡 | **Selezionare un percorso cambia silenziosamente l'aspetto dell'app** | `MainActivity.onSelectProgram` | Scegliere il programma «Over 65» applica il preset Senior (testo +16 %, bordi spessi) a tutta l'app senza avvisare. |
+| C21 | 🔵 | **Fase di gioco come stringa** | `GameSessionScreen` (`"tutorial"`, `"countdown"`…) | Nessun controllo del compilatore sugli stati; meglio un `enum`. |
+
+### 1.3 Sicurezza, privacy, conformità
+
+| # | Gravità | Problema | Dove | Dettaglio |
+|---|---|---|---|---|
+| S1 | 🟠 | **PIN «0000» finto, mostrato in chiaro** | `AuthScreen`, `strings.xml` | Il «codice di accesso» è scritto nel testo dell'interfaccia: non protegge nulla e confonde l'utente. |
+| S2 | 🟠 | **Dati personali inviati al modello AI** | `AiCoachService` | Il prompt include il nome dell'utente, che non serve al consiglio: viola la minimizzazione dichiarata nell'informativa. |
+| S3 | 🟡 | **Regole di backup vuote** | `backup_rules.xml`, `data_extraction_rules.xml` | Viene salvato tutto, incluso il segreto di debug di App Check e la cache Firestore di un altro account. |
+| S4 | 🟡 | **Release senza offuscamento/riduzione** | `app/build.gradle.kts` (`isMinifyEnabled = false`) | APK più grande e codice facilmente leggibile. |
+| S5 | 🟡 | **`google-services.json` non ignorato da git** | `.gitignore` | Facile fare commit per errore della configurazione Firebase. |
+| S6 | 🔵 | **App Check su Android con reCAPTCHA** | `AppCheckSetup.kt` | Per le app Android il provider consigliato è Play Integrity (reCAPTCHA è pensato per il web). |
+| S7 | 🔵 | **Modello AI potenzialmente inesistente** | `AiCoachService.modelFallbackChain` | `gemini-3.8-flash` va verificato sulla console Firebase; ogni chiamata fallita costa fino a 35 s prima del fallback. |
+
+### 1.4 Build e infrastruttura
+
+| # | Gravità | Problema | Dettaglio |
+|---|---|---|---|
+| B1 | 🟠 | **Manca il Gradle Wrapper** (`gradlew`, `gradle-wrapper.jar`) | Il progetto non si compila «così com'è» né da Android Studio senza configurazione manuale; la CI deve installare Gradle a parte. |
+| B2 | 🟠 | **Compose BOM 2024.09 (Material 3 1.3)** | Mancano tutti i componenti Material 3 Expressive (MotionScheme, MaterialShapes, LoadingIndicator, ShortNavigationBar, indicatori «wavy», bottoni con morph). |
+| B3 | 🟡 | **CI: test ignorati** | La pipeline esegue solo una classe di test e con `continue-on-error: true`: un test rotto non blocca mai la build. |
+| B4 | 🔵 | **Font statici a peso singolo** | `space_grotesk.ttf`, `plus_jakarta_sans.ttf` sono solo «Regular» ma vengono dichiarati anche come Medium/SemiBold/Bold → il grassetto è sintetizzato (meno nitido). |
+| B5 | 🔵 | **Dipendenze commentate e inutilizzate** nel version catalog (Room, Retrofit, CameraX, Moshi, Location…). |
+
+---
+
+## 2. Problemi di UI / UX
+
+### 2.1 Sistema visivo
+
+| # | Gravità | Problema | Dettaglio |
+|---|---|---|---|
+| U1 | 🟠 | **Colori Material 3 incompleti → componenti viola «di default»** | Gli schemi colore definiscono solo i ruoli base: `surfaceContainer*`, `surfaceBright/Dim`, `inverse*`, `scrim` restano quelli del tema base Material (lavanda). Barra di navigazione, bottom sheet, dialog, menu e chip mostrano tinte viola che non c'entrano con il tema scelto (salvia, ambra, blu…). |
+| U2 | 🟠 | **Nessuna adozione di Material 3 Expressive** | Niente MotionScheme a molle, niente forme espressive/morph, niente indicatori di caricamento espressivi; le animazioni sono `tween` con easing standard e scale-fade generici. |
+| U3 | 🟡 | **Animazione del tema parziale** | Solo 15 colori su ~35 vengono animati al cambio tema: gli altri «scattano», creando un passaggio disallineato. |
+| U4 | 🟡 | **Animazioni infinite sempre attive** | Aura ambientale (16 s in loop) e riflesso del pulsante principale girano sempre, anche con «Rimuovi animazioni» attivo nelle impostazioni di sistema: consumo batteria e problema di accessibilità (vestibolare). |
+| U5 | 🟡 | **Etichette in font monospace** | `labelMedium`/`labelSmall` usano JetBrains Mono: le etichette della barra di navigazione e dei chip sembrano codice. |
+| U6 | 🟡 | **Flash bianco all'avvio in tema scuro** | Il tema XML è `DeviceDefault` senza colore di sfondo né splash screen. |
+| U7 | 🔵 | Forme incoerenti: angoli 10/12/13/14/16/22/24/28 dp scritti a mano ovunque invece di usare la scala di forme del tema. |
+
+### 2.2 Home
+
+| # | Gravità | Problema | Dettaglio |
+|---|---|---|---|
+| U8 | 🟠 | **Home sovraccarica** | 9 blocchi con 20+ elementi interattivi, 3 icone nell'header (tema, guida, impostazioni) — il tema è duplicato anche in Impostazioni. Gerarchia visiva debole: il pulsante principale arriva solo dopo chip, anelli e toggle. |
+| U9 | 🟡 | **Anelli che mostrano un falso progresso** | Un pilastro non completato disegna comunque un arco di 54°, che sembra un 15 % di avanzamento. |
+| U10 | 🟡 | **Contatore «x/1 protetto»** | Il denominatore «1» è fisso anche se i cristalli possono arrivare a 10. |
+| U11 | 🟡 | **Contatore «x/4» con circuiti a 2–5 tappe** | L'anello «x/4» è indipendente dalla durata del rituale scelto. |
+| U12 | 🟡 | **Colori dei pilastri sbagliati nelle scorciatoie** | «Circuito Sinaptico» (Logica) usa il colore Memoria; «Bussola Empatica» (Empatia) usa il colore Riflessi. |
+| U13 | 🟡 | **Gergo tecnico per l'utente finale** | «BFS 90°», «Director», «Fair-Seed», «DLPFC», «seed #123456» nei testi visibili. |
+| U14 | 🟡 | **Pulsante «Dopo» non accessibile** | Nel banner del duello è una `Surface` cliccabile senza ruolo «pulsante» e con area di tocco < 48 dp. |
+
+### 2.3 Gioco e risultati
+
+| # | Gravità | Problema | Dettaglio |
+|---|---|---|---|
+| U15 | 🟡 | Conto alla rovescia piatto: numero che scala, nessuna forma o ritmo; il tocco non è sincronizzato con la vibrazione. |
+| U16 | 🟡 | Schermata risultati lunga, con 4–6 pulsanti dello stesso peso visivo; il pulsante principale non risalta. |
+| U17 | 🟡 | «Micro-Scintilla 60s» e il widget promettono 45/60 secondi, ma non esiste alcun limite di tempo reale. |
+| U18 | 🔵 | Feedback corretto/errato affidato soprattutto al colore (verde/rosso): poco leggibile per daltonici. |
+
+### 2.4 Catalogo, impostazioni, onboarding
+
+| # | Gravità | Problema | Dettaglio |
+|---|---|---|---|
+| U19 | 🟡 | Etichetta «bonus premium» in un'app dichiarata 100 % gratuita: suggerisce contenuti a pagamento. |
+| U20 | 🟡 | Due dialog di consenso consecutivi al primo avvio (termini + statistiche): il consenso statistiche è già nel primo. |
+| U21 | 🟡 | Caricamenti con `CircularProgressIndicator` generico e testo «Sincronizzazione profilo…» anche in locale. |
+| U22 | 🔵 | Testi quasi tutti scritti nel codice Kotlin invece che in `strings.xml`: impossibile tradurre l'app. |
+
+---
+
+## 3. Altri problemi (prodotto, contenuti, qualità)
+
+| # | Gravità | Problema |
+|---|---|---|
+| A1 | 🟡 | Punteggi su scale diverse a seconda del gioco (es. Matrici max ~1010, Luce max ~1000, altri fino a migliaia): media, record e «Indice di Velocità» confrontano grandezze diverse. |
+| A2 | 🟡 | Empatia ha solo 2 giochi contro i 6 di Logica: il «bilanciamento a 4 pilastri» spinge sempre gli stessi 2 esercizi. |
+| A3 | 🔵 | Il catalogo dice «18 giochi» in `metadata.json`, il dispatcher dice «17». |
+| A4 | 🔵 | Test: nessun test sulla logica di serie/sblocco/freeze (la parte più delicata), che è proprio quella che contiene il bug C2. |
+| A5 | 🔵 | I timer dei giochi continuano a girare con l'app in background (nessuna pausa su `ON_PAUSE`). |
+
+---
+
+## 4. Nuove funzionalità proposte
+
+| # | Funzionalità | Valore |
+|---|---|---|
+| F1 | **Pausa automatica** della partita quando l'app va in background, con ripresa e conto alla rovescia. | Risultati equi, niente partite «rovinate». |
+| F2 | **Riepilogo settimanale con notifica la domenica** (usa già `WeeklyStoryEngine`). | Retention senza dark pattern. |
+| F3 | **Sync locale→cloud**: quando un utente in modalità offline accede con Google, proporre di importare i progressi locali. | Nessuna perdita di dati al passaggio. |
+| F4 | **Scorciatoie dinamiche (App Shortcuts)**: «Rituale di oggi», «Lampo», «Torneo» dal long-press sull'icona. | Accesso in 1 tocco. |
+| F5 | **Tema dinamico Material You** (colori dallo sfondo, Android 12+) come quinta palette. | Coerenza col sistema. |
+| F6 | **Normalizzazione dei punteggi 0–1000** per tutti i giochi + grafico per gioco. | Confronti sensati (risolve A1). |
+| F7 | **Nuovi giochi Empatia** (riconoscimento emozioni da micro-espressioni stilizzate, prosodia di frasi). | Bilancia i pilastri (A2). |
+| F8 | **Modalità alto contrasto / daltonici** con icone ✓/✗ oltre al colore. | Accessibilità (U18). |
+| F9 | **Widget «Glance»** ridimensionabile con anelli disegnati e tema dinamico. | Widget moderno. |
+| F10 | **Localizzazione inglese** dopo l'estrazione delle stringhe (U22). | Mercato più ampio. |
+| F11 | **Haptics espressive** sincronizzate col conto alla rovescia e con le risposte. | Feedback tattile coerente con M3 Expressive. |
+| F12 | **Backup/ripristino locale** (export/import JSON) anche in modalità offline. | Portabilità dei dati. |
+
+---
+
+## 5. Piano di intervento
+
+1. **Build**: Gradle Wrapper, Compose BOM 2026.11 (Material 3 1.5 con API Expressive), minify release, CI con tutti i test.
+2. **Logica**: nuovo motore puro `ProgressionCalculator` (unica fonte per serie/freeze/sblocchi/statistiche) usato da cloud e locale; scritture atomiche `WriteBatch` non bloccanti; risultato mostrato subito; persistenza della modalità offline; data dinamica.
+3. **Correttezza**: duelli/tornei equi, analytics corrette, widget datato, export su file, cancellazione completa.
+4. **UX**: conferma uscita dal gioco, Back gestito ovunque, stato salvato su rotazione, nessun cambio di tema implicito, PIN rimosso.
+5. **Design Material 3 Expressive**: `MaterialExpressiveTheme` + `MotionScheme.expressive()`, schema colori completo, scala di forme espressiva, `MaterialShapes` con **morph** (navigazione, icone dei pilastri, conto alla rovescia, badge risultato, avatar), `LoadingIndicator` espressivo, indicatori **wavy** per anelli e progressi, bottoni con morph alla pressione, rispetto di «Rimuovi animazioni».
+
+---
+
+## 6. Stato delle correzioni
+
+Modifiche solo in locale, sul branch attuale: **nessun commit e nessun push**.
+
+### Corretto
+- **Progressione unica e testata**: `engine/ProgressionCalculator.kt` sostituisce le tre copie divergenti (repository cloud, proiezione nel ViewModel, modalità offline). Streak, Ghiaccio, sblocco livelli, rating e aggregati giornalieri ora seguono le stesse regole ovunque; `daysBetween` regge i cambi d'ora legale.
+- **Modalità offline persistente**: profilo, sessioni, statistiche e badge salvati su dispositivo (`LocalProgressStore`); anche la scelta "Continua senza account" è ricordata ai riavvii (prima si perdeva tutto alla chiusura del processo).
+- **Firestore**: scrittura sessione + profilo + statistiche in un unico `WriteBatch` non bloccante (niente blocchi quando si è offline); cancellazione account in batch; export GDPR in JSON reale condiviso via `FileProvider`; cancellazione dei dati locali al logout/cancellazione.
+- **Privacy**: rimosso il nome utente dal prompt del Coach AI; rimosso il PIN finto; regole di backup esplicite.
+- **Build**: Compose BOM 2026.11 (Material 3 1.5 Expressive), compileSdk 37, R8 + shrink in release, CI con test obbligatori.
+- **Risultati**: "Fascia Top" mostrava "In" senza dati (taglio di "In scoperta"); fasce orarie corrette (la fascia "Sera" includeva la notte con l'etichetta sbagliata).
+- **Font**: i TTF a peso singolo erano dichiarati anche come Bold, il che disattivava il grassetto sintetico: tutti i titoli "bold" erano resi in Regular.
+
+### Material 3 Expressive
+- `MaterialExpressiveTheme` con `MotionScheme.expressive()` (molle con rimbalzo), scala di forme M3E, tipografia "emphasized", transizioni di colore animate su tutti i ruoli; con "Rimuovi animazioni" attivo si passa a motion standard e le animazioni decorative si fermano.
+- Navigazione `ShortNavigationBar` / `WideNavigationRail` (tablet), Indietro gestito per tab e schermate, `LoadingIndicator` espressivo.
+- Componenti di morph (`ui/components/ExpressiveComponents.kt`): `MorphShape`, `MorphingIconContainer`, `ShapeShiftingContainer`, `MorphPop`.
+- Home: i 4 badge giornalieri fanno morph dal cerchio alla forma del pilastro (Cookie4 / Flower / SoftBurst / Heart) quando il pilastro è completato; prima c'era un arco finto a 54° che sembrava progresso parziale. Ghiaccio: "1 disponibile" al posto di "1/1 protetto".
+- Partita: countdown 3-2-1 con forma diversa a ogni tick; trofeo finale con morph (Burst sul nuovo record); conferma prima di uscire da una partita in corso; pulsanti "Rigioca" / "Sfida 1v1" che non vanno più a capo.
+
+### Verifica
+- `./gradlew :app:testDebugUnitTest`: 42/42 test superati (12 nuovi in `ProgressionCalculatorTest`).
+- Emulatore (API 36): accesso offline, Home, Esercizi, Risultati, due partite complete, sblocco livello, badge, persistenza dopo kill del processo, dialogo di uscita, tema scuro. Nessun crash nel logcat.
+
+### Ancora aperto
+- Non verificabile senza un vero `google-services.json`: accesso Google, sync Firestore, Coach AI, App Check (i file placeholder locali non sono tracciati).
+- Restano da rifinire con lo stesso linguaggio M3E: le singole board dei 17 giochi, il catalogo (etichetta "bonus premium", icone deprecate) e le impostazioni.
+- La sfida "aperta" (link senza punteggio) va gestita esplicitamente in Home/Partita: ora il punteggio 0 non va trattato come "Hai vinto".

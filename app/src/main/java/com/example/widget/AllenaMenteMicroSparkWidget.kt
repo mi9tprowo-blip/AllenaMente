@@ -9,6 +9,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.engine.ProgressionCalculator
 import java.util.Calendar
 
 /**
@@ -36,14 +37,15 @@ class AllenaMenteMicroSparkWidget : AppWidgetProvider() {
         private const val KEY_RINGS = "rings_done"
         private const val KEY_STREAK = "current_streak"
         private const val KEY_SPEED = "speed_index"
+        private const val KEY_DATE = "snapshot_date"
 
         private val dailyMicroSparks = listOf(
-            Triple("subitizing", "Lampo Logico • 45s", "Stima istantanea: allena il colpo d'occhio numerico."),
-            Triple("impulse-inhibition", "Lampo Riflessi • 45s", "Go / No-Go rapido: attiva il controllo inibitorio."),
-            Triple("light-matrix", "Lampo Memoria • 60s", "Costellazione di Luce: risveglia la memoria spaziale."),
-            Triple("social-empathy-lab", "Lampo Empatia • 60s", "Scenario relazionale reale: affina l'ascolto attivo."),
-            Triple("abstract-sequences", "Lampo Logico • 60s", "Scopri la regola nascosta nella serie simbolica."),
-            Triple("dynamic-stroop", "Lampo Focus • 45s", "Filtro Colore: supera l'interferenza parola-colore.")
+            Triple("subitizing", "Lampo Logico • 1 min", "Stima istantanea: allena il colpo d'occhio numerico."),
+            Triple("impulse-inhibition", "Lampo Riflessi • 1 min", "Go / No-Go rapido: attiva il controllo inibitorio."),
+            Triple("light-matrix", "Lampo Memoria • 1 min", "Costellazione di Luce: risveglia la memoria spaziale."),
+            Triple("social-empathy-lab", "Lampo Empatia • 1 min", "Scenario relazionale reale: affina l'ascolto attivo."),
+            Triple("abstract-sequences", "Lampo Logico • 1 min", "Scopri la regola nascosta nella serie simbolica."),
+            Triple("dynamic-stroop", "Lampo Focus • 1 min", "Filtro Colore: supera l'interferenza parola-colore.")
         )
 
         fun saveSnapshotAndRefresh(
@@ -57,6 +59,7 @@ class AllenaMenteMicroSparkWidget : AppWidgetProvider() {
                 .putInt(KEY_RINGS, ringsDone.coerceIn(0, 4))
                 .putInt(KEY_STREAK, streak.coerceAtLeast(0))
                 .putInt(KEY_SPEED, speedIndex.coerceIn(0, 1000))
+                .putString(KEY_DATE, ProgressionCalculator.dateKey())
                 .apply()
             requestUpdate(context)
         }
@@ -81,7 +84,10 @@ class AllenaMenteMicroSparkWidget : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val rings = prefs.getInt(KEY_RINGS, 0)
+            // Rings belong to the day they were recorded on: show 0 on a new day instead of
+            // yesterday's "4/4".
+            val sameDay = prefs.getString(KEY_DATE, null) == ProgressionCalculator.dateKey()
+            val rings = if (sameDay) prefs.getInt(KEY_RINGS, 0) else 0
             val streak = prefs.getInt(KEY_STREAK, 0)
             val (gameId, title, subtitle) = dailySparkForToday()
 

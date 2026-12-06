@@ -27,6 +27,8 @@ import com.example.engine.CognitiveBalanceEngine
 import com.example.engine.EnergyCheckIn
 import com.example.engine.HabitAndAchievementsEngine
 import com.example.engine.WeeklyTournamentSpec
+import com.example.engine.ProgressionCalculator
+import com.example.data.local.LocalProgressStore
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -67,9 +69,10 @@ class AllenaMenteViewModel(
     private val repository: AllenaMenteRepository?,
     private val aiCoachService: AiCoachService,
     val currentUserId: String,
-    googleDisplayName: String?,
+    private val googleDisplayName: String?,
     val isProvisionalMode: Boolean = false,
-    private val analytics: AnalyticsTracker = NoOpAnalyticsTracker
+    private val analytics: AnalyticsTracker = NoOpAnalyticsTracker,
+    private val localStore: LocalProgressStore? = null
 ) : ViewModel() {
 
     private val useLocalOnly: Boolean = isProvisionalMode || repository == null
@@ -92,25 +95,51 @@ class AllenaMenteViewModel(
         _needsAnalyticsConsent.value = false
     }
 
-    val todayDateKey: String = repository?.todayDateKey()
-        ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    /**
+     * Today's `yyyy-MM-dd` key, evaluated on every access so sessions played after midnight land
+     * on the correct day even if the app stayed open (it used to be frozen at ViewModel creation).
+     */
+    val todayDateKey: String
+        get() = ProgressionCalculator.dateKey()
 
-    // Local in-memory state used exclusively in Modalità provvisoria (never hits Firestore unauthenticated)
+    private val storedSnapshot = if (useLocalOnly) localStore?.load() else null
+
+    private fun defaultLocalProfile() = UserProfile(
+        id = currentUserId,
+        userId = currentUserId,
+        displayName = googleDisplayName?.takeIf { it.isNotBlank() } ?: DEFAULT_LOCAL_NAME,
+        termsAccepted = true,
+        calibrationCompleted = false,
+        unlockedLevels = GAMES_CATALOG.associate { it.id to 1L }
+    )
+
+    // Offline ("senza account") state: never hits Firestore; persisted on device via LocalProgressStore.
     private val localProfile = MutableStateFlow<UiState<UserProfile?>>(
         UiState.Success(
-            UserProfile(
-                id = currentUserId,
-                userId = currentUserId,
-                displayName = googleDisplayName?.takeIf { it.isNotBlank() } ?: "Tester Provvisorio",
-                termsAccepted = true,
-                calibrationCompleted = false,
-                unlockedLevels = GAMES_CATALOG.associate { it.id to 1L }
+            ProgressionCalculator.streakOnAppOpen(
+                profile = storedSnapshot?.profile ?: defaultLocalProfile(),
+                todayKey = ProgressionCalculator.dateKey(),
+                monthKey = ProgressionCalculator.monthKey()
             )
         )
     )
-    private val localSessions = MutableStateFlow<UiState<List<TrainingSession>>>(UiState.Success(emptyList()))
-    private val localDailyStats = MutableStateFlow<UiState<List<DailyStat>>>(UiState.Success(emptyList()))
-    private val localBadges = MutableStateFlow<UiState<List<UserBadge>>>(UiState.Success(emptyList()))
+    private val localSessions = MutableStateFlow<UiState<List<TrainingSession>>>(
+        UiState.Success(storedSnapshot?.sessions.orEmpty())
+    )
+    private val localDailyStats = MutableStateFlow<UiState<List<DailyStat>>>(
+        UiState.Success(storedSnapshot?.dailyStats.orEmpty())
+    )
+    private val localBadges = MutableStateFlow<UiState<List<UserBadge>>>(
+        UiState.Success(storedSnapshot?.badges.orEmpty())
+    )
+
+    private fun persistLocal() {
+        val store = localStore ?: return
+        (localProfile.value as? UiState.Success)?.data?.let(store::saveProfile)
+        store.saveSessions((localSessions.value as? UiState.Success)?.data.orEmpty())
+        store.saveDailyStats((localDailyStats.value as? UiState.Success)?.data.orEmpty())
+        store.saveBadges((localBadges.value as? UiState.Success)?.data.orEmpty())
+    }
 
     // Two-tier Flow error unwrapping for UserProfile (Firestore when authenticated, in-memory when provisional)
     val profileState: StateFlow<UiState<UserProfile?>> = if (useLocalOnly) {
@@ -232,6 +261,10 @@ class AllenaMenteViewModel(
         }
     }
 
+    fun showMessage(message: String) {
+        _snackbarMessage.value = message
+    }
+
     fun clearSnackbar() {
         _snackbarMessage.value = null
     }
@@ -323,6 +356,7 @@ class AllenaMenteViewModel(
             }
             val currentList = (localBadges.value as? UiState.Success)?.data.orEmpty()
             localBadges.value = UiState.Success(added + currentList)
+            persistLocal()
             if (notifySessionBanner) {
                 _newlyUnlockedBadges.value = newlyEarned.map {
                     it.copy(unlocked = true, unlockedAtEpochMs = nowTs.toDate().time, storedInCloud = false)
@@ -362,12 +396,13 @@ class AllenaMenteViewModel(
     private fun updateLocalProfile(transform: (UserProfile) -> UserProfile) {
         val current = (localProfile.value as? UiState.Success)?.data ?: return
         localProfile.value = UiState.Success(transform(current))
+        persistLocal()
     }
 
     fun acceptOnboarding(displayName: String, ageCohort: String) {
         val safeCohort = if (ageCohort in AGE_COHORTS) ageCohort else "25-34"
         if (useLocalOnly) {
-            val safeName = displayName.trim().take(50).ifBlank { "Tester Provvisorio" }
+            val safeName = displayName.trim().take(50).ifBlank { DEFAULT_LOCAL_NAME }
             updateLocalProfile { it.copy(displayName = safeName, ageCohort = safeCohort, termsAccepted = true) }
             analytics.logOnboardingCompleted(safeCohort)
             _showCalibrationModal.value = true
@@ -642,33 +677,28 @@ class AllenaMenteViewModel(
         val existingSessions = (sessionsState.value as? UiState.Success)?.data.orEmpty()
         val dailyList = (dailyStatsState.value as? UiState.Success)?.data.orEmpty()
         val todayStat = dailyList.firstOrNull { it.dateKey == todayDateKey }
-        val activeStage = active?.dailyCircuitStage
 
         if (useLocalOnly) {
             val unlocked = recordProvisionalSession(currentProfile, dailyList, todayStat, result)
-            logFinishedGameAnalytics(result, unlocked, activeStage)
+            logFinishedGameAnalytics(result, unlocked, active)
             return
         }
 
+        // Optimistic: the outcome is computed locally and shown immediately, so the result screen
+        // never waits for the network (it used to hang forever while offline).
+        val dateKey = todayDateKey
+        val projected = projectPostSessionState(currentProfile, existingSessions, dailyList, todayStat, result, dateKey)
+        _lastResult.value = result.copy(unlockedNextLevel = projected.unlockedNextLevel)
+        logFinishedGameAnalytics(result, projected.unlockedNextLevel, active)
         viewModelScope.launch {
             val saved = repository!!.recordSessionAndProgress(
                 userId = currentProfile.userId.ifBlank { currentUserId },
                 currentProfile = currentProfile,
                 todayStat = todayStat,
-                result = result
+                result = result,
+                dateKey = dateKey
             )
-            val unlocked = saved.getOrDefault(false)
-            _lastResult.value = result.copy(unlockedNextLevel = unlocked)
-            logFinishedGameAnalytics(result, unlocked, activeStage)
             if (saved.isSuccess) {
-                val projected = projectPostSessionState(
-                    currentProfile = currentProfile,
-                    existingSessions = existingSessions,
-                    dailyList = dailyList,
-                    todayStat = todayStat,
-                    result = result,
-                    unlockedNextLevel = unlocked
-                )
                 syncMilestoneBadges(
                     profile = projected.profile,
                     sessions = projected.sessions,
@@ -677,7 +707,7 @@ class AllenaMenteViewModel(
                     notifySessionBanner = true
                 )
             } else {
-                _snackbarMessage.value = "Sessione salvata in cache offline; sincronizzazione al prossimo accesso."
+                _snackbarMessage.value = "Impossibile salvare la sessione sul cloud. Riprova più tardi."
             }
         }
     }
@@ -686,20 +716,26 @@ class AllenaMenteViewModel(
         val profile: UserProfile,
         val sessions: List<TrainingSession>,
         val dailyStats: List<DailyStat>,
-        val balanceIndex: Int
+        val todayStat: DailyStat,
+        val balanceIndex: Int,
+        val unlockedNextLevel: Boolean
     )
 
+    /** Post-session state computed with the shared [ProgressionCalculator] (cloud and offline alike). */
     private fun projectPostSessionState(
         currentProfile: UserProfile,
         existingSessions: List<TrainingSession>,
         dailyList: List<DailyStat>,
         todayStat: DailyStat?,
         result: SessionResult,
-        unlockedNextLevel: Boolean
+        dateKey: String
     ): ProjectedPostSession {
+        val uid = currentProfile.userId.ifBlank { currentUserId }
+        val outcome = ProgressionCalculator.apply(currentProfile, todayStat, result, dateKey)
+        val now = Timestamp.now()
         val newSession = TrainingSession(
             id = UUID.randomUUID().toString(),
-            userId = currentProfile.userId.ifBlank { currentUserId },
+            userId = uid,
             gameId = result.gameId,
             pillar = result.pillar.name,
             level = result.level.coerceIn(1, 100),
@@ -709,86 +745,39 @@ class AllenaMenteViewModel(
             durationSec = result.durationSec.coerceIn(0, 3600),
             zenModeUsed = result.zenModeUsed,
             duelSeed = result.duelSeed,
-            dateKey = todayDateKey,
-            createdAt = Timestamp.now()
+            dateKey = dateKey,
+            createdAt = now
         )
-        val updatedSessions = (listOf(newSession) + existingSessions).take(40)
-
-        val prevCount = todayStat?.sessionsCount ?: 0
-        val newCount = (prevCount + 1).coerceAtMost(500)
-        val newTotalScore = ((todayStat?.totalScore ?: 0) + result.score).coerceIn(0, 1000000)
-        val newAvgAcc = if (prevCount == 0) {
-            result.accuracyPercent.coerceIn(0, 100)
-        } else {
-            (((todayStat?.avgAccuracy ?: 0) * prevCount + result.accuracyPercent) / newCount).coerceIn(0, 100)
-        }
+        val d = outcome.daily
         val updatedToday = DailyStat(
-            id = todayDateKey,
-            userId = currentProfile.userId.ifBlank { currentUserId },
-            dateKey = todayDateKey,
-            sessionsCount = newCount,
-            totalScore = newTotalScore,
-            logicCompleted = (todayStat?.logicCompleted == true) || result.pillar == CognitivePillar.LOGIC,
-            memoryCompleted = (todayStat?.memoryCompleted == true) || result.pillar == CognitivePillar.MEMORY,
-            reflexCompleted = (todayStat?.reflexCompleted == true) || result.pillar == CognitivePillar.REFLEX,
-            empathyCompleted = (todayStat?.empathyCompleted == true) || result.pillar == CognitivePillar.EMPATHY,
-            avgAccuracy = newAvgAcc,
-            createdAt = todayStat?.createdAt ?: Timestamp.now(),
-            updatedAt = Timestamp.now()
+            id = dateKey,
+            userId = uid,
+            dateKey = dateKey,
+            sessionsCount = d.sessionsCount,
+            totalScore = d.totalScore,
+            logicCompleted = d.logicCompleted,
+            memoryCompleted = d.memoryCompleted,
+            reflexCompleted = d.reflexCompleted,
+            empathyCompleted = d.empathyCompleted,
+            avgAccuracy = d.avgAccuracy,
+            createdAt = todayStat?.takeIf { it.dateKey == dateKey }?.createdAt ?: now,
+            updatedAt = now
         )
-        val updatedDailyStats = listOf(updatedToday) + dailyList.filterNot { it.dateKey == todayDateKey }
-
-        val updatedLevels = currentProfile.unlockedLevels.toMutableMap()
-        if (unlockedNextLevel) {
-            updatedLevels[result.gameId] = (currentProfile.unlockedLevelFor(result.gameId) + 1).toLong()
-        }
-        val performanceRating = ((result.accuracyPercent * 0.72) + ((result.score.coerceAtMost(1000) / 10.0) * 0.28))
-            .toInt()
-            .coerceIn(10, 100)
-        fun blend(old: Int, incoming: Int): Int = ((old * 0.65) + (incoming * 0.35)).toInt().coerceIn(5, 100)
-        val newLogic = if (result.pillar == CognitivePillar.LOGIC) blend(currentProfile.logicScore, performanceRating) else currentProfile.logicScore
-        val newMemory = if (result.pillar == CognitivePillar.MEMORY) blend(currentProfile.memoryScore, performanceRating) else currentProfile.memoryScore
-        val newReflex = if (result.pillar == CognitivePillar.REFLEX) blend(currentProfile.reflexScore, performanceRating) else currentProfile.reflexScore
-        val newEmpathy = if (result.pillar == CognitivePillar.EMPATHY) blend(currentProfile.empathyScore, performanceRating) else currentProfile.empathyScore
-        val reactionFactor = (1200 - result.avgReactionMs.coerceIn(250, 1150)) / 4
-        val newSpeedIndex = (((newLogic + newMemory + newReflex + newEmpathy) / 4.0) * 7.5 + reactionFactor)
-            .toInt()
-            .coerceIn(100, 1000)
-        val newStreak = if (currentProfile.lastWorkoutDate == todayDateKey) {
-            currentProfile.currentStreak
-        } else {
-            maxOf(1, currentProfile.currentStreak + 1)
-        }
-        val updatedProfile = currentProfile.copy(
-            currentStreak = newStreak,
-            bestStreak = maxOf(currentProfile.bestStreak, newStreak),
-            lastWorkoutDate = todayDateKey,
-            logicScore = newLogic,
-            memoryScore = newMemory,
-            reflexScore = newReflex,
-            empathyScore = newEmpathy,
-            speedIndex = newSpeedIndex,
-            unlockedLevels = updatedLevels
-        )
-        val balanceIndex = CognitiveBalanceEngine.evaluate(
-            profile = updatedProfile,
-            recentSessions = updatedSessions,
+        val sessions = (listOf(newSession) + existingSessions).take(LOCAL_SESSION_LIMIT)
+        val daily = listOf(updatedToday) + dailyList.filterNot { it.dateKey == dateKey }
+        val balance = CognitiveBalanceEngine.evaluate(
+            profile = outcome.profile,
+            recentSessions = sessions,
             todayStat = updatedToday,
-            todayDateKey = todayDateKey
+            todayDateKey = dateKey
         ).balanceIndex
-
-        return ProjectedPostSession(
-            profile = updatedProfile,
-            sessions = updatedSessions,
-            dailyStats = updatedDailyStats,
-            balanceIndex = balanceIndex
-        )
+        return ProjectedPostSession(outcome.profile, sessions, daily, updatedToday, balance, outcome.unlockedNextLevel)
     }
 
     private fun logFinishedGameAnalytics(
         result: SessionResult,
         unlockedNextLevel: Boolean,
-        dailyCircuitStage: Int?
+        active: ActiveGameLaunch?
     ) {
         analytics.logGameEnd(
             gameId = result.gameId,
@@ -800,9 +789,11 @@ class AllenaMenteViewModel(
             durationSec = result.durationSec,
             zenMode = result.zenModeUsed,
             unlockedNextLevel = unlockedNextLevel,
-            isDuel = result.duelSeed != null
+            isDuel = active?.duelChallenge != null || active?.tournamentSpec != null
         )
-        if (dailyCircuitStage == 3) {
+        val stage = active?.dailyCircuitStage
+        // The circuit length depends on the energy check-in (and custom routines): not always 4.
+        if (stage != null && active.customCircuitLabel == null && stage == active.dailyCircuitTotalStages - 1) {
             analytics.logDailyCircuitCompleted()
         }
     }
@@ -813,108 +804,28 @@ class AllenaMenteViewModel(
         todayStat: DailyStat?,
         result: SessionResult
     ): Boolean {
-        val session = TrainingSession(
-            id = UUID.randomUUID().toString(),
-            userId = currentUserId,
-            gameId = result.gameId,
-            pillar = result.pillar.name,
-            level = result.level.coerceIn(1, 100),
-            score = result.score.coerceIn(0, 10000),
-            accuracyPercent = result.accuracyPercent.coerceIn(0, 100),
-            avgReactionMs = result.avgReactionMs.coerceIn(0, 60000),
-            durationSec = result.durationSec.coerceIn(0, 3600),
-            zenModeUsed = result.zenModeUsed,
-            duelSeed = result.duelSeed,
-            dateKey = todayDateKey,
-            createdAt = Timestamp.now()
-        )
         val existingSessions = (localSessions.value as? UiState.Success)?.data.orEmpty()
-        localSessions.value = UiState.Success((listOf(session) + existingSessions).take(40))
-
-        val prevCount = todayStat?.sessionsCount ?: 0
-        val newCount = (prevCount + 1).coerceAtMost(500)
-        val newTotalScore = ((todayStat?.totalScore ?: 0) + result.score).coerceIn(0, 1000000)
-        val newAvgAcc = if (prevCount == 0) {
-            result.accuracyPercent.coerceIn(0, 100)
-        } else {
-            (((todayStat?.avgAccuracy ?: 0) * prevCount + result.accuracyPercent) / newCount).coerceIn(0, 100)
-        }
-        val updatedToday = DailyStat(
-            id = todayDateKey,
-            userId = currentUserId,
-            dateKey = todayDateKey,
-            sessionsCount = newCount,
-            totalScore = newTotalScore,
-            logicCompleted = (todayStat?.logicCompleted == true) || result.pillar == CognitivePillar.LOGIC,
-            memoryCompleted = (todayStat?.memoryCompleted == true) || result.pillar == CognitivePillar.MEMORY,
-            reflexCompleted = (todayStat?.reflexCompleted == true) || result.pillar == CognitivePillar.REFLEX,
-            empathyCompleted = (todayStat?.empathyCompleted == true) || result.pillar == CognitivePillar.EMPATHY,
-            avgAccuracy = newAvgAcc,
-            createdAt = todayStat?.createdAt ?: Timestamp.now(),
-            updatedAt = Timestamp.now()
+        val projected = projectPostSessionState(
+            currentProfile = currentProfile,
+            existingSessions = existingSessions,
+            dailyList = dailyList,
+            todayStat = todayStat,
+            result = result,
+            dateKey = todayDateKey
         )
-        val others = dailyList.filterNot { it.dateKey == todayDateKey }
-        localDailyStats.value = UiState.Success(listOf(updatedToday) + others)
-
-        val currentUnlocked = currentProfile.unlockedLevelFor(result.gameId)
-        val unlockedNext = result.accuracyPercent >= 70 && result.level >= currentUnlocked && currentUnlocked < 100
-        val updatedLevels = currentProfile.unlockedLevels.toMutableMap()
-        if (unlockedNext) {
-            updatedLevels[result.gameId] = (currentUnlocked + 1).toLong()
-        }
-
-        val performanceRating = ((result.accuracyPercent * 0.72) + ((result.score.coerceAtMost(1000) / 10.0) * 0.28))
-            .toInt()
-            .coerceIn(10, 100)
-        fun blend(old: Int, incoming: Int): Int = ((old * 0.65) + (incoming * 0.35)).toInt().coerceIn(5, 100)
-
-        val newLogic = if (result.pillar == CognitivePillar.LOGIC) blend(currentProfile.logicScore, performanceRating) else currentProfile.logicScore
-        val newMemory = if (result.pillar == CognitivePillar.MEMORY) blend(currentProfile.memoryScore, performanceRating) else currentProfile.memoryScore
-        val newReflex = if (result.pillar == CognitivePillar.REFLEX) blend(currentProfile.reflexScore, performanceRating) else currentProfile.reflexScore
-        val newEmpathy = if (result.pillar == CognitivePillar.EMPATHY) blend(currentProfile.empathyScore, performanceRating) else currentProfile.empathyScore
-
-        val reactionFactor = (1200 - result.avgReactionMs.coerceIn(250, 1150)) / 4
-        val newSpeedIndex = (((newLogic + newMemory + newReflex + newEmpathy) / 4.0) * 7.5 + reactionFactor)
-            .toInt()
-            .coerceIn(100, 1000)
-
-        val newStreak = if (currentProfile.lastWorkoutDate == todayDateKey) {
-            currentProfile.currentStreak
-        } else {
-            maxOf(1, currentProfile.currentStreak + 1)
-        }
-        val newBestStreak = maxOf(currentProfile.bestStreak, newStreak)
-
-        val updatedProfile = currentProfile.copy(
-            currentStreak = newStreak,
-            bestStreak = newBestStreak,
-            lastWorkoutDate = todayDateKey,
-            logicScore = newLogic,
-            memoryScore = newMemory,
-            reflexScore = newReflex,
-            empathyScore = newEmpathy,
-            speedIndex = newSpeedIndex,
-            unlockedLevels = updatedLevels
-        )
-        localProfile.value = UiState.Success(updatedProfile)
-        _lastResult.value = result.copy(unlockedNextLevel = unlockedNext)
-
-        val updatedSessions = (localSessions.value as? UiState.Success)?.data.orEmpty()
-        val updatedDaily = (localDailyStats.value as? UiState.Success)?.data.orEmpty()
-        val balance = CognitiveBalanceEngine.evaluate(
-            profile = updatedProfile,
-            recentSessions = updatedSessions,
-            todayStat = updatedToday,
-            todayDateKey = todayDateKey
-        ).balanceIndex
+        localSessions.value = UiState.Success(projected.sessions)
+        localDailyStats.value = UiState.Success(projected.dailyStats)
+        localProfile.value = UiState.Success(projected.profile)
+        _lastResult.value = result.copy(unlockedNextLevel = projected.unlockedNextLevel)
+        persistLocal()
         syncMilestoneBadges(
-            profile = updatedProfile,
-            sessions = updatedSessions,
-            dailyStats = updatedDaily,
-            balanceIndex = balance,
+            profile = projected.profile,
+            sessions = projected.sessions,
+            dailyStats = projected.dailyStats,
+            balanceIndex = projected.balanceIndex,
             notifySessionBanner = true
         )
-        return unlockedNext
+        return projected.unlockedNextLevel
     }
 
     fun advanceDailyCircuitIfApplicable() {
@@ -970,24 +881,16 @@ class AllenaMenteViewModel(
             val sessions = (localSessions.value as? UiState.Success)?.data.orEmpty()
             val root = JSONObject().apply {
                 put("app", "AllenaMente")
-                put("mode", "modalita_provvisoria")
+                put("mode", "offline_locale")
                 put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
-                put("displayName", profile?.displayName ?: "Tester Provvisorio")
+                put("displayName", profile?.displayName ?: DEFAULT_LOCAL_NAME)
                 put("speedIndex", profile?.speedIndex ?: 500)
                 put("sessionsCount", sessions.size)
                 put(
                     "sessions",
                     JSONArray().apply {
                         sessions.forEach { s ->
-                            put(
-                                JSONObject().apply {
-                                    put("gameId", s.gameId)
-                                    put("pillar", s.pillar)
-                                    put("level", s.level)
-                                    put("score", s.score)
-                                    put("accuracyPercent", s.accuracyPercent)
-                                }
-                            )
+                            put(LocalProgressStore.sessionTo(s))
                         }
                     }
                 )
@@ -1010,12 +913,14 @@ class AllenaMenteViewModel(
             analytics.logGdprDataDeleted("provisional")
             analytics.resetConsent()
             _analyticsEnabled.value = false
+            localStore?.clear()
+            localProfile.value = UiState.Success(defaultLocalProfile())
             localSessions.value = UiState.Success(emptyList())
             localDailyStats.value = UiState.Success(emptyList())
             localBadges.value = UiState.Success(emptyList())
             _newlyUnlockedBadges.value = emptyList()
             inFlightBadgeIds.clear()
-            _snackbarMessage.value = "Sessione provvisoria e preferenze azzerate."
+            _snackbarMessage.value = "Progressi offline e preferenze azzerati su questo dispositivo."
             onDeleted()
             return
         }
@@ -1031,5 +936,10 @@ class AllenaMenteViewModel(
                 _snackbarMessage.value = err.localizedMessage ?: "Errore durante l'eliminazione dati."
             }
         }
+    }
+
+    companion object {
+        const val DEFAULT_LOCAL_NAME = "Esploratore"
+        private const val LOCAL_SESSION_LIMIT = 200
     }
 }

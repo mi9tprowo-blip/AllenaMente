@@ -18,3 +18,9 @@ local.properties
 debug.keystore
 *-debug.log
 /public/
+
+# Firebase config (restored in CI from the GOOGLE_SERVICES_JSON_BASE64 secret)
+app/google-services.json
+
+# Built APKs
+*.apk

@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">AllenaMente</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_exercises">Esercizi</string>
-    <string name="nav_results">Risultati</string>
+    <string name="nav_home">Oggi</string>
+    <string name="nav_exercises">Allenati</string>
+    <string name="nav_results">Progressi</string>
     <string name="auth_title">AllenaMente</string>
     <string name="auth_subtitle">Palestra cognitiva quotidiana per Logica, Memoria, Riflessi ed Empatia. Sync sicuro su cloud e Coach AI personalizzato.</string>
     <string name="auth_google_button">Accedi con Google</string>
@@ -11,12 +11,10 @@
     <string name="zen_mode_label">Flusso Zen (Senza Timer)</string>
     <string name="coach_ai_title">Coach AI Cognitivo</string>
     <string name="speed_index_label">Indice di Velocità (pt)</string>
-    <string name="provisional_mode_title">Modalità provvisoria</string>
-    <string name="provisional_mode_subtitle">Accesso locale rapido per testare l\'app senza account Google (codice: 0000).</string>
-    <string name="provisional_mode_pin_label">Codice di accesso (4 cifre)</string>
-    <string name="provisional_mode_button">Accedi in modalità provvisoria</string>
-    <string name="provisional_mode_invalid_pin">Codice non valido. Inserisci 0000 per accedere in modalità provvisoria.</string>
-    <string name="provisional_mode_banner">Modalità provvisoria • Dati salvati solo per questa sessione</string>
+    <string name="provisional_mode_title">Continua senza account</string>
+    <string name="provisional_mode_subtitle">Usa l\'app offline: i progressi restano salvati solo su questo dispositivo. Potrai accedere con Google in qualsiasi momento.</string>
+    <string name="provisional_mode_button">Inizia offline</string>
+    <string name="provisional_mode_banner">Modalità offline • progressi salvati su questo dispositivo</string>
     <string name="provisional_mode_exit">Esci</string>
     <string name="privacy_policy_title">Privacy, Termini &amp; Note Legali</string>
     <string name="privacy_policy_updated">Ultimo aggiornamento: 27 Novembre 2026</string>
@@ -32,7 +30,7 @@
     <string name="legal_tab_privacy">Privacy &amp; SDK</string>
     <string name="legal_tab_terms">Termini &amp; Licenze</string>
     <string name="privacy_section_data_title">1. Dati minimi raccolti e finalità</string>
-    <string name="privacy_section_data_body">AllenaMente applica il principio di minimizzazione (zero dati inutili): raccoglie solo UID/nome/email di Google Sign-In, preferenze e progressi ludici dei 4 pilastri. Le analisi del Coach AI elaborano esclusivamente il riepilogo aggregato su tua richiesta. In modalità provvisoria nessun dato viene salvato sul cloud.</string>
+    <string name="privacy_section_data_body">AllenaMente applica il principio di minimizzazione (zero dati inutili): raccoglie solo UID/nome/email di Google Sign-In, preferenze e progressi ludici dei 4 pilastri. Le analisi del Coach AI elaborano esclusivamente il riepilogo aggregato su tua richiesta. In modalità offline nessun dato viene salvato sul cloud: i progressi restano solo sul dispositivo.</string>
     <string name="privacy_section_sdk_title">2. SDK esterni e telemetria (equivalente Cookie Policy)</string>
     <string name="privacy_section_sdk_body">Nessun cookie pubblicitario né tracker di terze parti. Gli unici SDK integrati sono: Firebase Authentication + Credential Manager (accesso), Cloud Firestore (sync crittografato), Firebase AI Logic + App Check (Coach AI) e Google Analytics for Firebase (spento di default, attivabile solo con consenso esplicito, Advertising ID disabilitato).</string>
     <string name="privacy_section_permissions_title">3. Permessi minimi e disiscrizione</string>
@@ -59,6 +57,11 @@
     <string name="consent_banner_reject">Rifiuta</string>
     <string name="consent_banner_accept">Accetta</string>
     <string name="consent_banner_learn_more">Leggi Privacy &amp; SDK</string>
-    <string name="widget_micro_spark_label">AllenaMente • Micro-Scintilla 60s</string>
-    <string name="widget_micro_spark_desc">Mostra gli anelli cognitivi del giorno e lancia un micro-enigma lampo da 60 secondi.</string>
+    <string name="widget_micro_spark_label">AllenaMente • Lampo del giorno</string>
+    <string name="widget_micro_spark_desc">Mostra gli anelli cognitivi del giorno e lancia un micro-esercizio lampo di circa un minuto.</string>
+    <string name="game_exit_title">Uscire dall\'esercizio?</string>
+    <string name="game_exit_body">La partita in corso non verrà salvata.</string>
+    <string name="game_exit_confirm">Esci</string>
+    <string name="game_exit_cancel">Continua a giocare</string>
+    <string name="loading_profile">Preparo la tua palestra…</string>
 </resources>
