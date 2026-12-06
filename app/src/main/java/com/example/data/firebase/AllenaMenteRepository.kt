@@ -4,7 +4,6 @@ import android.content.Context
 import com.example.R
 import com.example.data.model.AGE_COHORTS
 import com.example.data.model.AppTheme
-import com.example.data.model.CognitivePillar
 import com.example.data.model.DailyStat
 import com.example.data.model.FeedbackCategory
 import com.example.data.model.GAMES_CATALOG
@@ -22,6 +21,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import com.google.firebase.Timestamp
+import com.example.engine.ProgressionCalculator
+import kotlinx.coroutines.withTimeoutOrNull
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -33,10 +36,8 @@ import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class AllenaMenteRepository(
     private val db: FirebaseFirestore,
@@ -325,51 +326,18 @@ class AllenaMenteRepository(
     }
 
     private suspend fun evaluateStreakFreezeRefill(uid: String, profile: UserProfile): UserProfile {
-        val monthNow = currentMonthKey()
-        val today = todayDateKey()
-        var freezes = profile.streakFreezesAvailable
-        var streak = profile.currentStreak
-        var freezeUsedDate = profile.lastFreezeUsedDate
-        var refillMonth = profile.lastFreezeRefillMonth
-        var changed = false
-
-        if (refillMonth != monthNow) {
-            freezes = maxOf(freezes, 1).coerceAtMost(10)
-            refillMonth = monthNow
-            changed = true
-        }
-
-        val lastDate = profile.lastWorkoutDate
-        if (!lastDate.isNullOrBlank() && streak > 0) {
-            val gapDays = daysBetween(lastDate, today)
-            if (gapDays == 2 && freezes > 0 && freezeUsedDate != today) {
-                // Midnight streak freeze protection consumes 1 crystal and preserves streak
-                freezes -= 1
-                freezeUsedDate = today
-                changed = true
-            } else if (gapDays >= 3) {
-                streak = 0
-                changed = true
-            }
-        }
-
-        if (!changed) return profile
-
+        val refreshed = ProgressionCalculator.streakOnAppOpen(profile, todayDateKey(), currentMonthKey())
+        if (refreshed == profile) return profile
         val updates = mapOf<String, Any?>(
-            "currentStreak" to streak,
-            "streakFreezesAvailable" to freezes,
-            "lastFreezeUsedDate" to freezeUsedDate,
-            "lastFreezeRefillMonth" to refillMonth,
+            "currentStreak" to refreshed.currentStreak,
+            "streakFreezesAvailable" to refreshed.streakFreezesAvailable,
+            "lastFreezeUsedDate" to refreshed.lastFreezeUsedDate,
+            "lastFreezeRefillMonth" to refreshed.lastFreezeRefillMonth,
             "updatedAt" to FieldValue.serverTimestamp()
         ).filterValues { it != null }
-
-        db.collection("users").document(uid).update(updates).await()
-        return profile.copy(
-            currentStreak = streak,
-            streakFreezesAvailable = freezes,
-            lastFreezeUsedDate = freezeUsedDate,
-            lastFreezeRefillMonth = refillMonth
-        )
+        val task = db.collection("users").document(uid).update(updates)
+        withTimeoutOrNull(SERVER_ACK_TIMEOUT_MS) { task.await() }
+        return refreshed
     }
 
     suspend fun acceptOnboarding(userId: String, displayName: String, ageCohort: String): Result<Unit> {
@@ -467,154 +435,101 @@ class AllenaMenteRepository(
         }
     }
 
+    /**
+     * Records an official session and the resulting progression in ONE atomic [WriteBatch]
+     * (session + daily aggregate + profile). Firestore applies the batch to the local cache
+     * immediately, so the UI updates offline too; the server acknowledgement is awaited only
+     * briefly — when offline the batch stays queued and is synced automatically later.
+     */
     suspend fun recordSessionAndProgress(
         userId: String,
         currentProfile: UserProfile,
         todayStat: DailyStat?,
-        result: SessionResult
-    ): Result<Boolean> {
-        val dateKey = todayDateKey()
+        result: SessionResult,
+        dateKey: String = todayDateKey()
+    ): Result<ProgressionCalculator.Outcome> {
         val sessionPath = "users/$userId/sessions"
         return try {
             val uid = requireUserId()
-            check(uid == userId)
+            check(uid == userId) { "UID mismatch" }
+            val userRef = db.collection("users").document(uid)
+            val dailyRef = userRef.collection("dailyStats").document(dateKey)
 
-            // 1. Write append-only TrainingSession (no "id" key, omit null duelSeed)
-            val sessionRef = db.collection("users").document(uid).collection("sessions").document()
-            val sessionPayload = mapOf<String, Any?>(
-                "userId" to uid,
-                "gameId" to result.gameId.take(40),
-                "pillar" to result.pillar.name,
-                "level" to result.level.coerceIn(1, 100),
-                "score" to result.score.coerceIn(0, 10000),
-                "accuracyPercent" to result.accuracyPercent.coerceIn(0, 100),
-                "avgReactionMs" to result.avgReactionMs.coerceIn(0, 60000),
-                "durationSec" to result.durationSec.coerceIn(0, 3600),
-                "zenModeUsed" to result.zenModeUsed,
-                "duelSeed" to result.duelSeed?.coerceAtLeast(0),
-                "dateKey" to dateKey,
-                "createdAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null }
-            sessionRef.set(sessionPayload).await()
+            // Cache-first read: instant and offline-safe; the snapshot listener keeps it fresh.
+            val cachedDaily = runCatching { dailyRef.get(Source.CACHE).await() }
+                .getOrNull()
+                ?.takeIf { it.exists() }
+                ?.toObject(DailyStat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            val previousDaily = cachedDaily ?: todayStat?.takeIf { it.dateKey == dateKey }
+            val dailyExists = previousDaily != null
 
-            // 2. Upsert normalized DailyStat for dateKey
-            val dailyRef = db.collection("users").document(uid).collection("dailyStats").document(dateKey)
-            val existingDailySnap = dailyRef.get().await()
-            val resolvedDaily = if (existingDailySnap.exists()) {
-                existingDailySnap.toObject(
-                    DailyStat::class.java,
-                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                ) ?: todayStat
+            val outcome = ProgressionCalculator.apply(currentProfile, previousDaily, result, dateKey)
+            val daily = outcome.daily
+            val p = outcome.profile
+
+            val batch = db.batch()
+            batch.set(
+                userRef.collection("sessions").document(),
+                mapOf<String, Any?>(
+                    "userId" to uid,
+                    "gameId" to result.gameId.take(40),
+                    "pillar" to result.pillar.name,
+                    "level" to result.level.coerceIn(1, 100),
+                    "score" to result.score.coerceIn(0, 10000),
+                    "accuracyPercent" to result.accuracyPercent.coerceIn(0, 100),
+                    "avgReactionMs" to result.avgReactionMs.coerceIn(0, 60000),
+                    "durationSec" to result.durationSec.coerceIn(0, 3600),
+                    "zenModeUsed" to result.zenModeUsed,
+                    "duelSeed" to result.duelSeed?.coerceAtLeast(0),
+                    "dateKey" to dateKey,
+                    "createdAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+            )
+            val dailyValues = mapOf<String, Any>(
+                "sessionsCount" to daily.sessionsCount,
+                "totalScore" to daily.totalScore,
+                "logicCompleted" to daily.logicCompleted,
+                "memoryCompleted" to daily.memoryCompleted,
+                "reflexCompleted" to daily.reflexCompleted,
+                "empathyCompleted" to daily.empathyCompleted,
+                "avgAccuracy" to daily.avgAccuracy,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (dailyExists) {
+                batch.update(dailyRef, dailyValues)
             } else {
-                null
-            }
-            val prevCount = resolvedDaily?.sessionsCount ?: 0
-            val newCount = (prevCount + 1).coerceAtMost(500)
-            val newTotalScore = ((resolvedDaily?.totalScore ?: 0) + result.score).coerceIn(0, 1000000)
-            val newAvgAcc = if (prevCount == 0) {
-                result.accuracyPercent.coerceIn(0, 100)
-            } else {
-                (((resolvedDaily?.avgAccuracy ?: 0) * prevCount + result.accuracyPercent) / newCount).coerceIn(0, 100)
-            }
-            val logicDone = (resolvedDaily?.logicCompleted == true) || result.pillar == CognitivePillar.LOGIC
-            val memoryDone = (resolvedDaily?.memoryCompleted == true) || result.pillar == CognitivePillar.MEMORY
-            val reflexDone = (resolvedDaily?.reflexCompleted == true) || result.pillar == CognitivePillar.REFLEX
-            val empathyDone = (resolvedDaily?.empathyCompleted == true) || result.pillar == CognitivePillar.EMPATHY
-
-            if (!existingDailySnap.exists()) {
-                dailyRef.set(
-                    mapOf(
+                batch.set(
+                    dailyRef,
+                    dailyValues + mapOf(
                         "userId" to uid,
                         "dateKey" to dateKey,
-                        "sessionsCount" to newCount,
-                        "totalScore" to newTotalScore,
-                        "logicCompleted" to logicDone,
-                        "memoryCompleted" to memoryDone,
-                        "reflexCompleted" to reflexDone,
-                        "empathyCompleted" to empathyDone,
-                        "avgAccuracy" to newAvgAcc,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                        "createdAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            } else {
-                dailyRef.update(
-                    mapOf(
-                        "sessionsCount" to newCount,
-                        "totalScore" to newTotalScore,
-                        "logicCompleted" to logicDone,
-                        "memoryCompleted" to memoryDone,
-                        "reflexCompleted" to reflexDone,
-                        "empathyCompleted" to empathyDone,
-                        "avgAccuracy" to newAvgAcc,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                )
             }
+            batch.update(
+                userRef,
+                mapOf<String, Any?>(
+                    "currentStreak" to p.currentStreak,
+                    "bestStreak" to p.bestStreak,
+                    "streakFreezesAvailable" to p.streakFreezesAvailable,
+                    "lastWorkoutDate" to dateKey,
+                    "lastFreezeUsedDate" to p.lastFreezeUsedDate,
+                    "logicScore" to p.logicScore,
+                    "memoryScore" to p.memoryScore,
+                    "reflexScore" to p.reflexScore,
+                    "empathyScore" to p.empathyScore,
+                    "speedIndex" to p.speedIndex,
+                    "unlockedLevels" to p.unlockedLevels,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+            )
 
-            // 3. Update UserProfile streak, DDA level unlock, 4-pillar rating & speed index
-            val currentUnlocked = currentProfile.unlockedLevelFor(result.gameId)
-            val unlockedNext = result.accuracyPercent >= 70 && result.level >= currentUnlocked && currentUnlocked < 100
-            val updatedLevels = currentProfile.unlockedLevels.toMutableMap()
-            if (unlockedNext) {
-                updatedLevels[result.gameId] = (currentUnlocked + 1).toLong()
-            }
-
-            val performanceRating = ((result.accuracyPercent * 0.72) + ((result.score.coerceAtMost(1000) / 10.0) * 0.28))
-                .toInt()
-                .coerceIn(10, 100)
-
-            fun blend(old: Int, incoming: Int): Int = ((old * 0.65) + (incoming * 0.35)).toInt().coerceIn(5, 100)
-
-            val newLogic = if (result.pillar == CognitivePillar.LOGIC) blend(currentProfile.logicScore, performanceRating) else currentProfile.logicScore
-            val newMemory = if (result.pillar == CognitivePillar.MEMORY) blend(currentProfile.memoryScore, performanceRating) else currentProfile.memoryScore
-            val newReflex = if (result.pillar == CognitivePillar.REFLEX) blend(currentProfile.reflexScore, performanceRating) else currentProfile.reflexScore
-            val newEmpathy = if (result.pillar == CognitivePillar.EMPATHY) blend(currentProfile.empathyScore, performanceRating) else currentProfile.empathyScore
-
-            val reactionFactor = (1200 - result.avgReactionMs.coerceIn(250, 1150)) / 4
-            val newSpeedIndex = (((newLogic + newMemory + newReflex + newEmpathy) / 4.0) * 7.5 + reactionFactor)
-                .toInt()
-                .coerceIn(100, 1000)
-
-            var newStreak = currentProfile.currentStreak
-            var newFreezes = currentProfile.streakFreezesAvailable
-            var freezeUsedDate = currentProfile.lastFreezeUsedDate
-            val lastWorkout = currentProfile.lastWorkoutDate
-
-            if (lastWorkout != dateKey) {
-                val gap = if (lastWorkout.isNullOrBlank()) 99 else daysBetween(lastWorkout, dateKey)
-                newStreak = when {
-                    lastWorkout.isNullOrBlank() -> 1
-                    gap <= 1 -> newStreak + 1
-                    gap == 2 && (newFreezes > 0 || freezeUsedDate == dateKey) -> {
-                        if (freezeUsedDate != dateKey && newFreezes > 0) {
-                            newFreezes -= 1
-                            freezeUsedDate = dateKey
-                        }
-                        newStreak + 1
-                    }
-                    else -> 1
-                }
-            }
-            val newBestStreak = maxOf(currentProfile.bestStreak, newStreak)
-
-            val profileUpdates = mapOf<String, Any?>(
-                "currentStreak" to newStreak,
-                "bestStreak" to newBestStreak,
-                "streakFreezesAvailable" to newFreezes,
-                "lastWorkoutDate" to dateKey,
-                "lastFreezeUsedDate" to freezeUsedDate,
-                "logicScore" to newLogic,
-                "memoryScore" to newMemory,
-                "reflexScore" to newReflex,
-                "empathyScore" to newEmpathy,
-                "speedIndex" to newSpeedIndex,
-                "unlockedLevels" to updatedLevels,
-                "updatedAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null }
-
-            db.collection("users").document(uid).update(profileUpdates).await()
-            Result.success(unlockedNext)
+            val commit = batch.commit()
+            commit.addOnFailureListener { e -> handleFirestoreError(e, OperationType.WRITE, sessionPath) }
+            // Wait briefly for the server; offline the write remains queued in the local cache.
+            withTimeoutOrNull(SERVER_ACK_TIMEOUT_MS) { commit.await() }
+            Result.success(outcome)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -652,12 +567,12 @@ class AllenaMenteRepository(
                 put("app", "AllenaMente")
                 put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
                 put("userId", uid)
-                put("profile", JSONObject(profileSnap.data ?: emptyMap<String, Any>()))
+                put("profile", docToJson(profileSnap.data))
                 put(
                     "sessions",
                     JSONArray().apply {
                         sessionsSnap.documents.forEach { doc ->
-                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                            put(docToJson(doc.data))
                         }
                     }
                 )
@@ -665,7 +580,7 @@ class AllenaMenteRepository(
                     "dailyStats",
                     JSONArray().apply {
                         dailySnap.documents.forEach { doc ->
-                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                            put(docToJson(doc.data))
                         }
                     }
                 )
@@ -673,7 +588,7 @@ class AllenaMenteRepository(
                     "badges",
                     JSONArray().apply {
                         badgesSnap.documents.forEach { doc ->
-                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                            put(docToJson(doc.data))
                         }
                     }
                 )
@@ -681,7 +596,7 @@ class AllenaMenteRepository(
                     "feedback",
                     JSONArray().apply {
                         feedbackSnap.documents.forEach { doc ->
-                            put(JSONObject(doc.data ?: emptyMap<String, Any>()))
+                            put(docToJson(doc.data))
                         }
                     }
                 )
@@ -700,27 +615,26 @@ class AllenaMenteRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId)
-
-            val sessions = db.collection("users").document(uid).collection("sessions").get().await()
-            for (doc in sessions.documents) {
-                doc.reference.delete().await()
+            val userRef = db.collection("users").document(uid)
+            val refs = buildList {
+                for (sub in listOf("sessions", "dailyStats", "badges")) {
+                    addAll(userRef.collection(sub).get().await().documents.map { it.reference })
+                }
+                addAll(
+                    db.collection("feedback").whereEqualTo("userId", uid).get().await()
+                        .documents.map { it.reference }
+                )
+                add(userRef)
             }
-            val daily = db.collection("users").document(uid).collection("dailyStats").get().await()
-            for (doc in daily.documents) {
-                doc.reference.delete().await()
+            // Firestore batches hold at most 500 operations.
+            refs.chunked(450).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
             }
-            val badges = db.collection("users").document(uid).collection("badges").get().await()
-            for (doc in badges.documents) {
-                doc.reference.delete().await()
-            }
-            val feedbackDocs = db.collection("feedback")
-                .whereEqualTo("userId", uid)
-                .get()
-                .await()
-            for (doc in feedbackDocs.documents) {
-                doc.reference.delete().await()
-            }
-            db.collection("users").document(uid).delete().await()
+            // Also remove the Firebase Auth account. This needs a recent sign-in: if it fails the
+            // user is signed out anyway and every stored document is already gone.
+            runCatching { auth.currentUser?.delete()?.await() }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -730,16 +644,22 @@ class AllenaMenteRepository(
         }
     }
 
-    private fun daysBetween(startDateKey: String, endDateKey: String): Int {
-        return try {
-            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val d1 = fmt.parse(startDateKey) ?: return 99
-            val d2 = fmt.parse(endDateKey) ?: return 99
-            val c1 = Calendar.getInstance().apply { time = d1; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-            val c2 = Calendar.getInstance().apply { time = d2; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-            TimeUnit.MILLISECONDS.toDays(c2.timeInMillis - c1.timeInMillis).toInt()
-        } catch (_: Exception) {
-            99
+    companion object {
+        /** Max wait for a server ack before treating a write as queued offline. */
+        const val SERVER_ACK_TIMEOUT_MS = 2_500L
+
+        /** Converts Firestore values (Timestamp, nested maps, lists) into JSON-friendly values. */
+        fun toJsonValue(value: Any?): Any? = when (value) {
+            null -> JSONObject.NULL
+            is Timestamp -> SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(value.toDate())
+            is Map<*, *> -> JSONObject().apply { value.forEach { (k, v) -> put(k.toString(), toJsonValue(v)) } }
+            is List<*> -> JSONArray().apply { value.forEach { put(toJsonValue(it)) } }
+            else -> value
         }
+
+        fun docToJson(data: Map<String, Any>?): JSONObject =
+            toJsonValue(data ?: emptyMap<String, Any>()) as JSONObject
     }
 }

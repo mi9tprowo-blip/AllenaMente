@@ -53,6 +53,7 @@ import com.example.engine.WeeklyGoalProgress
 import com.example.engine.WeeklyGoalStore
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.border
 
 /**
  * Flexible Weekly Goal card (3 / 5 / 7 days) showing Mon-Sun activity dots & target chips.
@@ -70,9 +71,7 @@ fun WeeklyGoalBarCard(
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            style.cardBorderWidth,
-            if (progress.goalReached) pillars.success.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+        border = style.border(if (progress.goalReached) pillars.success.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -206,7 +205,7 @@ fun MonthlyHabitCalendarCard(
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        border = style.border(MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("monthly_habit_calendar_card")
@@ -342,7 +341,7 @@ fun AchievementsShowcaseCard(
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        border = style.border(MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("achievements_showcase_card")

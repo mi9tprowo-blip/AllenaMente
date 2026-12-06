@@ -3,4 +3,7 @@
     <cache-path
         name="exported_cards"
         path="exports/" />
+    <cache-path
+        name="gdpr_exports"
+        path="gdpr/" />
 </paths>

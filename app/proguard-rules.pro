@@ -19,3 +19,19 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# --- AllenaMente ---
+# Firestore maps documents onto these classes via reflection (toObject / toObjects).
+-keepclassmembers class com.example.data.model.** {
+    public <init>(...);
+    public *** get*();
+    public *** is*();
+}
+-keep class com.example.data.model.UserProfile { *; }
+-keep class com.example.data.model.TrainingSession { *; }
+-keep class com.example.data.model.DailyStat { *; }
+-keep class com.example.data.model.UserBadge { *; }
+-keep class com.example.data.model.UserFeedback { *; }
+-keepattributes Signature, *Annotation*, InnerClasses, EnclosingMethod
+# WorkManager instantiates workers reflectively by class name.
+-keep class * extends androidx.work.ListenableWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }

@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -33,6 +37,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.MaterialShapes
+import com.example.ui.components.MorphPop
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -104,7 +112,6 @@ fun GameSessionScreen(
     onReplayWithSeed: (newSeed: Int) -> Unit,
     onExit: () -> Unit
 ) {
-    BackHandler { onExit() }
 
     val context = LocalContext.current
     val game = remember(launch.gameId) { gameById(launch.gameId) }
@@ -116,6 +123,30 @@ fun GameSessionScreen(
 
     var phase by remember(launch) { mutableStateOf("tutorial") } // tutorial -> countdown -> playing -> result
     var countdown by remember(launch) { mutableIntStateOf(3) }
+    // Leaving a game in progress throws the attempt away: ask first (back gesture or top-bar arrow).
+    var showExitConfirm by remember(launch) { mutableStateOf(false) }
+    val requestExit: () -> Unit = {
+        if (phase == "playing" || phase == "countdown") showExitConfirm = true else onExit()
+    }
+    BackHandler { requestExit() }
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            icon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null) },
+            title = { Text(stringResource(R.string.game_exit_title)) },
+            text = { Text(stringResource(R.string.game_exit_body)) },
+            confirmButton = {
+                TextButton(onClick = { showExitConfirm = false; onExit() }) {
+                    Text(stringResource(R.string.game_exit_confirm))
+                }
+            },
+            dismissButton = {
+                Button(onClick = { showExitConfirm = false }) {
+                    Text(stringResource(R.string.game_exit_cancel))
+                }
+            }
+        )
+    }
     var playStartMs by remember(launch) { mutableLongStateOf(System.currentTimeMillis()) }
     var celebrationTick by remember { mutableIntStateOf(0) }
 
@@ -176,7 +207,7 @@ fun GameSessionScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = onExit,
+                    onClick = requestExit,
                     modifier = Modifier.size(48.dp).testTag("game_exit_button")
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Esci dall'esercizio")
@@ -357,34 +388,23 @@ fun GameSessionScreen(
                             .height(320.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.size(180.dp)) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(primaryAccent.copy(alpha = 0.22f), Color.Transparent)
-                                ),
-                                radius = size.minDimension * 0.55f
-                            )
-                            drawCircle(
-                                color = primaryAccent.copy(alpha = 0.35f),
-                                radius = size.minDimension * 0.42f,
-                                style = Stroke(width = 4.dp.toPx())
-                            )
+                        // Each tick pops in as a new M3 Expressive shape (morph + counter-rotation).
+                        val tickShape = when (countdown) {
+                            3 -> MaterialShapes.Cookie9Sided
+                            2 -> MaterialShapes.Pentagon
+                            else -> MaterialShapes.Sunny
                         }
-                        AnimatedContent(
-                            targetState = countdown,
-                            transitionSpec = {
-                                (scaleIn(
-                                    initialScale = 0.55f,
-                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-                                ) + fadeIn(tween(180)))
-                                    .togetherWith(scaleOut(targetScale = 1.45f, animationSpec = tween(180)) + fadeOut(tween(150)))
-                            },
-                            label = "countdown_pop"
-                        ) { tick ->
+                        MorphPop(
+                            key = countdown,
+                            from = MaterialShapes.Circle,
+                            to = tickShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(180.dp)
+                        ) {
                             Text(
-                                text = "$tick",
+                                text = "$countdown",
                                 style = MaterialTheme.typography.displayLarge,
-                                color = primaryAccent,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -446,25 +466,19 @@ fun GameSessionScreen(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .background(
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    (if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary).copy(alpha = 0.24f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
+                                val trophyAccent = if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary
+                                MorphPop(
+                                    key = "trophy_${res.score}",
+                                    from = MaterialShapes.Circle,
+                                    to = if (isNewPersonalBest) MaterialShapes.Burst else MaterialShapes.Cookie12Sided,
+                                    color = trophyAccent.copy(alpha = 0.18f),
+                                    modifier = Modifier.size(96.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.EmojiEvents,
                                         contentDescription = null,
-                                        tint = if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(46.dp)
+                                        tint = trophyAccent,
+                                        modifier = Modifier.size(48.dp)
                                     )
                                 }
                                 Text(
@@ -624,11 +638,13 @@ fun GameSessionScreen(
                                         OutlinedButton(
                                             onClick = { onReplayWithSeed(launch.seed + 101) },
                                             shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier.weight(1f).height(48.dp)
                                         ) {
                                             Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Nuovo Schema")
+                                            // "Nuovo Schema" wrapped onto two clipped lines on phones.
+                                            Text("Rigioca", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -648,11 +664,12 @@ fun GameSessionScreen(
                                                 context.startActivity(Intent.createChooser(send, "Sfida 1v1 AllenaMente"))
                                             },
                                             shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier.weight(1f).height(48.dp)
                                         ) {
                                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Sfida 1v1")
+                                            Text("Sfida 1v1", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }

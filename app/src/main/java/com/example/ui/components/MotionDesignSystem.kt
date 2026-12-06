@@ -40,12 +40,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.LocalReduceMotion
+import androidx.compose.animation.scaleIn
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
@@ -61,10 +67,7 @@ fun Modifier.tactilePressScale(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "tactile_press_scale"
     )
     graphicsLayer {
@@ -83,7 +86,8 @@ fun StaggeredEntrance(
     stepDelayMs: Int = 45,
     content: @Composable () -> Unit
 ) {
-    var visible by remember { mutableStateOf(false) }
+    val reduceMotion = LocalReduceMotion.current
+    var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) {
         val wait = (index.coerceIn(0, 8) * stepDelayMs).toLong()
         if (wait > 0L) delay(wait)
@@ -92,15 +96,12 @@ fun StaggeredEntrance(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(
-            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-        ) + slideInVertically(
-            initialOffsetY = { (it * 0.10f).toInt().coerceIn(14, 42) },
-            animationSpec = spring(
-                dampingRatio = 0.84f,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        )
+        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            slideInVertically(
+                initialOffsetY = { (it * 0.12f).toInt().coerceIn(16, 56) },
+                animationSpec = MaterialTheme.motionScheme.slowSpatialSpec()
+            ) +
+            scaleIn(initialScale = 0.94f, animationSpec = MaterialTheme.motionScheme.slowSpatialSpec())
     ) {
         content()
     }
@@ -145,9 +146,10 @@ fun AmbientAuraBackdrop(
     val tertiary = MaterialTheme.colorScheme.tertiary
     val pillars = LocalPillarColors.current
     val isDark = LocalStyleTokens.current.isDark
+    val reduceMotion = LocalReduceMotion.current
 
     val infiniteTransition = rememberInfiniteTransition(label = "ambient_aura")
-    val phase by infiniteTransition.animateFloat(
+    val animatedPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -156,6 +158,8 @@ fun AmbientAuraBackdrop(
         ),
         label = "aura_phase"
     )
+    // Decorative motion stops when the user disabled animations in system settings.
+    val phase = if (reduceMotion) 0.8f else animatedPhase
 
     val alphaBoost = if (isDark) 0.14f else 0.09f
 
@@ -209,8 +213,10 @@ fun AmbientAuraBackdrop(
 }
 
 /**
- * Primary CTA button with spring tactile squish and a periodic subtle specular sheen sweep
- * (inspired by Elevate, Headspace, and Duolingo signature primary action buttons).
+ * Primary CTA in Material 3 Expressive style: the container morphs from a full pill to a rounder
+ * square while pressed ([ButtonDefaults.shapes]), scales with the theme's spatial spring and shows
+ * an occasional light sheen. [shape] is kept for API compatibility and used as resting shape only
+ * for the Neo-Brutalist style; no sheen when motion is reduced.
  */
 @Composable
 fun ShimmerPrimaryButton(
@@ -222,57 +228,58 @@ fun ShimmerPrimaryButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val reduceMotion = LocalReduceMotion.current
+    val pressed by interactionSource.collectIsPressedAsState()
+    val brutal = LocalStyleTokens.current.theme == com.example.data.model.AppTheme.NEO_BRUTALIST
     val infiniteTransition = rememberInfiniteTransition(label = "cta_sheen")
     val sheenProgress by infiniteTransition.animateFloat(
         initialValue = -0.6f,
         targetValue = 2.4f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "cta_sheen_progress"
     )
+    val shapes = if (brutal) {
+        ButtonDefaults.shapes(shape = shape, pressedShape = RoundedCornerShape(4.dp))
+    } else {
+        ButtonDefaults.shapes()
+    }
 
-    Box(
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = shapes,
+        interactionSource = interactionSource,
+        contentPadding = contentPadding,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ),
         modifier = modifier
-            .tactilePressScale(interactionSource, pressedScale = 0.965f)
-            .clip(shape)
-    ) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            shape = shape,
-            interactionSource = interactionSource,
-            contentPadding = contentPadding,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 3.dp,
-                pressedElevation = 0.dp
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithContent {
-                    drawContent()
-                    if (enabled && sheenProgress in -0.3f..1.3f) {
-                        val sheenWidth = size.width * 0.34f
-                        val startX = sheenProgress * size.width
+            .tactilePressScale(interactionSource, pressedScale = 0.97f)
+            .drawWithContent {
+                drawContent()
+                if (enabled && !reduceMotion && !pressed && sheenProgress in -0.3f..1.3f) {
+                    val sheenWidth = size.width * 0.3f
+                    val startX = sheenProgress * size.width
+                    // Clip to the resting outline so the sheen never bleeds past the corners.
+                    val radius = if (brutal) 16.dp.toPx() else size.height / 2f
+                    val outline = Path().apply {
+                        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius)))
+                    }
+                    clipPath(outline) {
                         drawRect(
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.16f),
-                                    Color.Transparent
-                                ),
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
                                 start = Offset(startX - sheenWidth, 0f),
                                 end = Offset(startX + sheenWidth, size.height)
                             )
                         )
                     }
-                },
-            content = content
-        )
-    }
+                }
+            },
+        content = content
+    )
 }

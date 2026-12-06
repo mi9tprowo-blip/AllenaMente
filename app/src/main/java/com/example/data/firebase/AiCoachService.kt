@@ -94,8 +94,7 @@ class AiCoachService {
             - VIETATO fare diagnosi, claim medici o usare termini clinici o "età neurale".
             - Parla solo di allenamento ludico, ritmo, equilibrio tra i 4 pilastri e Indice di Velocità (pt).
 
-            Dati utente:
-            - Nome: ${profile.displayName}
+            Dati di allenamento (anonimi: nessun nome o identificativo viene inviato):
             - Fascia d'età: ${profile.ageCohort}
             - Serie attiva: ${profile.currentStreak} giorni (migliore: ${profile.bestStreak})
             - Punteggi 4 Pilastri (0-100): Logica=${profile.logicScore}, Memoria=${profile.memoryScore}, Riflessi=${profile.reflexScore}, Empatia=${profile.empathyScore}

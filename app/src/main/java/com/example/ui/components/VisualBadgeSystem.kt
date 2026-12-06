@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.BadgeTier
 import com.example.engine.AchievementBadge
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.border
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -333,7 +334,7 @@ fun ProfileBadgesSection(
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        border = style.border(MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("profile_badges_section")

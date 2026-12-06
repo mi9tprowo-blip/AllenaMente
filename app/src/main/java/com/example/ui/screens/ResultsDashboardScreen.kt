@@ -76,6 +76,7 @@ import com.example.ui.components.WeeklyGoalBarCard
 import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.border
 
 @Composable
 fun ResultsDashboardScreen(
@@ -170,7 +171,7 @@ fun ResultsDashboardScreen(
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                border = style.border(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -369,7 +370,7 @@ fun ResultsDashboardScreen(
             Card(
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                border = style.border(MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("weekly_story_card")
@@ -413,7 +414,10 @@ fun ResultsDashboardScreen(
                     ) {
                         MetricSummaryTile(
                             label = "Fascia Top",
-                            value = weeklyStory.peakTimeWindowIt.substringBefore(" "),
+                            // Before: substringBefore(" ") turned "In scoperta" into "In". Show the slot name only
+                            // when there is real data.
+                            value = if (weeklyStory.sessionsThisWeek == 0) "—"
+                                else weeklyStory.peakTimeWindowIt.substringBefore(" (").trim(),
                             accent = pillars.memory,
                             modifier = Modifier.weight(1f)
                         )
@@ -467,7 +471,7 @@ fun ResultsDashboardScreen(
             Card(
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                border = style.border(MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {

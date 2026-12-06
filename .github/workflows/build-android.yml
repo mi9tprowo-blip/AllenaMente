@@ -29,6 +29,7 @@ jobs:
             platform-tools
             platforms;android-36
             platforms;android-36.1
+            platforms;android-37.0
             build-tools;36.0.0
             build-tools;36.1.0
         continue-on-error: true
@@ -127,8 +128,7 @@ jobs:
           retention-days: 30
 
       - name: Run AllenaMente unit tests
-        continue-on-error: true
-        run: gradle :app:testDebugUnitTest --tests com.example.AllenaMenteEngineTest --stacktrace
+        run: gradle :app:testDebugUnitTest --stacktrace
 
       # Optional: builds signed Play Store AAB & Release APK automatically once
       # RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD are set in GitHub Secrets.

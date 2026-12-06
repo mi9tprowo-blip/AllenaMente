@@ -80,9 +80,15 @@ object DuelLinkCodec {
     ): String {
         val game = gameById(gameId)
         val link = buildDuelUri(gameId, level, seed, challengerName, score, reactionMs, accuracy)
-        return "Sfida AllenaMente 1v1 su ${game.titleIt} (Lv.$level)!\n" +
-            "$challengerName ha totalizzato $score pt ($accuracy% • ${reactionMs}ms).\n" +
-            "Riesci a batterlo sullo stesso identico schema (seed #$seed)?\n$link"
+        // score <= 0 means an open challenge (no result yet): never invent a record to beat.
+        return if (score <= 0) {
+            "Sfida AllenaMente 1v1 su ${game.titleIt} (Lv.$level)!\n" +
+                "$challengerName ti sfida sullo stesso identico schema: chi farà meglio?\n$link"
+        } else {
+            "Sfida AllenaMente 1v1 su ${game.titleIt} (Lv.$level)!\n" +
+                "$challengerName ha totalizzato $score pt ($accuracy% • ${reactionMs}ms).\n" +
+                "Riesci a fare meglio sullo stesso identico schema?\n$link"
+        }
     }
 
     fun parseUri(uri: Uri?): DuelChallenge? {

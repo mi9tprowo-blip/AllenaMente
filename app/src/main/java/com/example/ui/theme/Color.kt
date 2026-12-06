@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.example.data.model.AppTheme
 
 // 4 Cognitive Pillar Signature Accents (WCAG AA >= 4.5:1 on light surfaces)
@@ -260,4 +261,50 @@ fun colorSchemeFor(appTheme: AppTheme, isDark: Boolean): ColorScheme = when (app
     AppTheme.WARM_GLASS -> if (isDark) WarmGlassDarkColorScheme else WarmGlassColorScheme
     AppTheme.NEO_BRUTALIST -> if (isDark) NeoBrutalistDarkColorScheme else NeoBrutalistColorScheme
     AppTheme.OBSIDIAN_DARK -> if (isDark) ObsidianDarkColorScheme else ObsidianLightColorScheme
+}.withDerivedRoles(isDark)
+
+/**
+ * The hand-made palettes only define the base roles. Material 3 components (navigation bars,
+ * sheets, dialogs, menus, chips, cards…) read the `surfaceContainer*`, `surfaceDim/Bright`,
+ * `inverse*` and `errorContainer` roles, which otherwise fall back to the baseline *purple*
+ * Material palette. Here they are derived as tonal steps of the theme's own background tinted
+ * with its primary colour, so every component matches the selected palette.
+ */
+fun ColorScheme.withDerivedRoles(isDark: Boolean): ColorScheme {
+    fun mix(a: Color, b: Color, t: Float) = lerp(a, b, t)
+    return if (isDark) {
+        copy(
+            surfaceTint = primary,
+            surfaceDim = background,
+            surfaceBright = mix(background, onSurface, 0.13f),
+            surfaceContainerLowest = mix(background, Color.Black, 0.35f),
+            surfaceContainerLow = mix(background, primary, 0.04f),
+            surfaceContainer = mix(background, primary, 0.07f),
+            surfaceContainerHigh = mix(mix(background, onSurface, 0.05f), primary, 0.08f),
+            surfaceContainerHighest = mix(mix(background, onSurface, 0.09f), primary, 0.10f),
+            inverseSurface = onSurface,
+            inverseOnSurface = background,
+            inversePrimary = mix(primary, Color.Black, 0.45f),
+            errorContainer = mix(error, Color.Black, 0.62f),
+            onErrorContainer = mix(error, Color.White, 0.72f),
+            scrim = Color.Black
+        )
+    } else {
+        copy(
+            surfaceTint = primary,
+            surfaceDim = mix(background, onSurface, 0.08f),
+            surfaceBright = surface,
+            surfaceContainerLowest = mix(surface, Color.White, 0.6f),
+            surfaceContainerLow = mix(background, primary, 0.025f),
+            surfaceContainer = mix(background, primary, 0.05f),
+            surfaceContainerHigh = mix(mix(background, onSurface, 0.02f), primary, 0.07f),
+            surfaceContainerHighest = mix(mix(background, onSurface, 0.04f), primary, 0.10f),
+            inverseSurface = mix(onSurface, primary, 0.08f),
+            inverseOnSurface = background,
+            inversePrimary = mix(primary, Color.White, 0.5f),
+            errorContainer = mix(error, Color.White, 0.84f),
+            onErrorContainer = mix(error, Color.Black, 0.55f),
+            scrim = Color.Black
+        )
+    }
 }

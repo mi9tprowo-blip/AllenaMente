@@ -1,11 +1,15 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,6 +18,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,19 +37,89 @@ data class AllenaMenteStyleTokens(
     val preset: GenerationalPreset
 )
 
+/** Outline for cards in styles that use borders; `null` (tonal surface only) otherwise. */
+fun AllenaMenteStyleTokens.border(color: Color): BorderStroke? =
+    if (cardBorderWidth > 0.dp) BorderStroke(cardBorderWidth, color) else null
+
 val LocalPillarColors = staticCompositionLocalOf { LightPillarColors }
 val LocalStyleTokens = staticCompositionLocalOf {
     AllenaMenteStyleTokens(
         theme = AppTheme.ZEN_PEBBLE,
         themeMode = ThemeMode.SYSTEM,
         isDark = false,
-        cardCornerRadius = 22.dp,
-        cardBorderWidth = 1.dp,
+        cardCornerRadius = 28.dp,
+        cardBorderWidth = 0.dp,
         nightCalmAudio = false,
         preset = GenerationalPreset.STANDARD
     )
 }
 val LocalThemeManager = staticCompositionLocalOf<GlobalThemeManager?> { null }
+
+/**
+ * True when the user disabled animations in Android settings ("Rimuovi animazioni" /
+ * animator duration scale = 0). Decorative infinite animations must stop in that case.
+ */
+val LocalReduceMotion = staticCompositionLocalOf { false }
+
+/** Material 3 Expressive shape scale (corner sizes from the M3E spec, tighter for Neo-Brutalist). */
+fun expressiveShapes(appTheme: AppTheme): Shapes {
+    val brutal = appTheme == AppTheme.NEO_BRUTALIST
+    return Shapes(
+        extraSmall = RoundedCornerShape(if (brutal) 4.dp else 8.dp),
+        small = RoundedCornerShape(if (brutal) 6.dp else 12.dp),
+        medium = RoundedCornerShape(if (brutal) 10.dp else 20.dp),
+        large = RoundedCornerShape(if (brutal) 12.dp else 28.dp),
+        largeIncreased = RoundedCornerShape(if (brutal) 14.dp else 32.dp),
+        extraLarge = RoundedCornerShape(if (brutal) 16.dp else 40.dp),
+        extraLargeIncreased = RoundedCornerShape(if (brutal) 18.dp else 48.dp),
+        extraExtraLarge = RoundedCornerShape(if (brutal) 20.dp else 56.dp)
+    )
+}
+
+@Composable
+private fun animateScheme(target: ColorScheme, spec: AnimationSpec<Color>): ColorScheme {
+    @Composable
+    fun Color.anim(label: String): Color = animateColorAsState(this, spec, label = label).value
+    // Every role is animated so a theme switch cross-fades uniformly (before, only 15 of ~36
+    // roles were animated and the rest snapped).
+    return target.copy(
+        primary = target.primary.anim("primary"),
+        onPrimary = target.onPrimary.anim("onPrimary"),
+        primaryContainer = target.primaryContainer.anim("primaryContainer"),
+        onPrimaryContainer = target.onPrimaryContainer.anim("onPrimaryContainer"),
+        inversePrimary = target.inversePrimary.anim("inversePrimary"),
+        secondary = target.secondary.anim("secondary"),
+        onSecondary = target.onSecondary.anim("onSecondary"),
+        secondaryContainer = target.secondaryContainer.anim("secondaryContainer"),
+        onSecondaryContainer = target.onSecondaryContainer.anim("onSecondaryContainer"),
+        tertiary = target.tertiary.anim("tertiary"),
+        onTertiary = target.onTertiary.anim("onTertiary"),
+        tertiaryContainer = target.tertiaryContainer.anim("tertiaryContainer"),
+        onTertiaryContainer = target.onTertiaryContainer.anim("onTertiaryContainer"),
+        background = target.background.anim("background"),
+        onBackground = target.onBackground.anim("onBackground"),
+        surface = target.surface.anim("surface"),
+        onSurface = target.onSurface.anim("onSurface"),
+        surfaceVariant = target.surfaceVariant.anim("surfaceVariant"),
+        onSurfaceVariant = target.onSurfaceVariant.anim("onSurfaceVariant"),
+        surfaceTint = target.surfaceTint.anim("surfaceTint"),
+        inverseSurface = target.inverseSurface.anim("inverseSurface"),
+        inverseOnSurface = target.inverseOnSurface.anim("inverseOnSurface"),
+        error = target.error.anim("error"),
+        onError = target.onError.anim("onError"),
+        errorContainer = target.errorContainer.anim("errorContainer"),
+        onErrorContainer = target.onErrorContainer.anim("onErrorContainer"),
+        outline = target.outline.anim("outline"),
+        outlineVariant = target.outlineVariant.anim("outlineVariant"),
+        surfaceBright = target.surfaceBright.anim("surfaceBright"),
+        surfaceDim = target.surfaceDim.anim("surfaceDim"),
+        surfaceContainer = target.surfaceContainer.anim("surfaceContainer"),
+        surfaceContainerHigh = target.surfaceContainerHigh.anim("surfaceContainerHigh"),
+        surfaceContainerHighest = target.surfaceContainerHighest.anim("surfaceContainerHighest"),
+        surfaceContainerLow = target.surfaceContainerLow.anim("surfaceContainerLow"),
+        surfaceContainerLowest = target.surfaceContainerLowest.anim("surfaceContainerLowest")
+    )
+}
 
 @Composable
 fun AllenaMenteTheme(
@@ -60,70 +136,34 @@ fun AllenaMenteTheme(
         ThemeMode.SYSTEM -> systemDark
     }
 
-    val targetScheme = colorSchemeFor(appTheme, isDark)
-    val colorSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 340)
-    val animPrimary by animateColorAsState(targetScheme.primary, colorSpec, label = "theme_primary")
-    val animOnPrimary by animateColorAsState(targetScheme.onPrimary, colorSpec, label = "theme_onPrimary")
-    val animPrimaryContainer by animateColorAsState(targetScheme.primaryContainer, colorSpec, label = "theme_primaryContainer")
-    val animOnPrimaryContainer by animateColorAsState(targetScheme.onPrimaryContainer, colorSpec, label = "theme_onPrimaryContainer")
-    val animSecondary by animateColorAsState(targetScheme.secondary, colorSpec, label = "theme_secondary")
-    val animSecondaryContainer by animateColorAsState(targetScheme.secondaryContainer, colorSpec, label = "theme_secondaryContainer")
-    val animTertiary by animateColorAsState(targetScheme.tertiary, colorSpec, label = "theme_tertiary")
-    val animBackground by animateColorAsState(targetScheme.background, colorSpec, label = "theme_background")
-    val animOnBackground by animateColorAsState(targetScheme.onBackground, colorSpec, label = "theme_onBackground")
-    val animSurface by animateColorAsState(targetScheme.surface, colorSpec, label = "theme_surface")
-    val animOnSurface by animateColorAsState(targetScheme.onSurface, colorSpec, label = "theme_onSurface")
-    val animSurfaceVariant by animateColorAsState(targetScheme.surfaceVariant, colorSpec, label = "theme_surfaceVariant")
-    val animOnSurfaceVariant by animateColorAsState(targetScheme.onSurfaceVariant, colorSpec, label = "theme_onSurfaceVariant")
-    val animOutline by animateColorAsState(targetScheme.outline, colorSpec, label = "theme_outline")
-    val animOutlineVariant by animateColorAsState(targetScheme.outlineVariant, colorSpec, label = "theme_outlineVariant")
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
 
-    val colorScheme = targetScheme.copy(
-        primary = animPrimary,
-        onPrimary = animOnPrimary,
-        primaryContainer = animPrimaryContainer,
-        onPrimaryContainer = animOnPrimaryContainer,
-        secondary = animSecondary,
-        secondaryContainer = animSecondaryContainer,
-        tertiary = animTertiary,
-        background = animBackground,
-        onBackground = animOnBackground,
-        surface = animSurface,
-        onSurface = animOnSurface,
-        surfaceVariant = animSurfaceVariant,
-        onSurfaceVariant = animOnSurfaceVariant,
-        outline = animOutline,
-        outlineVariant = animOutlineVariant
-    )
+    // Expressive motion = spring physics with overshoot; standard (no bounce) when motion is reduced.
+    val motionScheme = if (reduceMotion) MotionScheme.standard() else MotionScheme.expressive()
+    val targetScheme = remember(appTheme, isDark) { colorSchemeFor(appTheme, isDark) }
+    val colorScheme = animateScheme(targetScheme, motionScheme.slowEffectsSpec())
     val pillarColors = if (isDark) DarkPillarColors else LightPillarColors
 
-    val baseCorner = when (appTheme) {
-        AppTheme.ZEN_PEBBLE -> 22.dp
-        AppTheme.WARM_GLASS -> 24.dp
-        AppTheme.NEO_BRUTALIST -> 10.dp
-        AppTheme.OBSIDIAN_DARK -> 22.dp
-    }
-    val baseBorder = if (appTheme == AppTheme.NEO_BRUTALIST || preset.highContrastBorders) 2.dp else 1.dp
-
+    val brutal = appTheme == AppTheme.NEO_BRUTALIST
     val styleTokens = AllenaMenteStyleTokens(
         theme = appTheme,
         themeMode = themeMode,
         isDark = isDark,
-        cardCornerRadius = baseCorner,
-        cardBorderWidth = baseBorder,
+        cardCornerRadius = if (brutal) 12.dp else 28.dp,
+        // Expressive surfaces rely on tonal containers, not outlines. Borders stay only where
+        // they carry meaning: Neo-Brutalist style and the high-contrast Senior preset.
+        cardBorderWidth = if (brutal || preset.highContrastBorders) 2.dp else 0.dp,
         nightCalmAudio = isDark || appTheme == AppTheme.OBSIDIAN_DARK,
         preset = preset
     )
 
-    val shapes = Shapes(
-        small = RoundedCornerShape(if (appTheme == AppTheme.NEO_BRUTALIST) 6.dp else 12.dp),
-        medium = RoundedCornerShape(styleTokens.cardCornerRadius),
-        large = RoundedCornerShape(if (appTheme == AppTheme.NEO_BRUTALIST) 12.dp else 28.dp)
-    )
-
-    val typography = remember(preset.fontScale) {
-        scaledAllenaMenteTypography(preset.fontScale)
-    }
+    val typography = remember(preset.fontScale) { scaledAllenaMenteTypography(preset.fontScale) }
+    val shapes = remember(appTheme) { expressiveShapes(appTheme) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -140,12 +180,14 @@ fun AllenaMenteTheme(
     CompositionLocalProvider(
         LocalPillarColors provides pillarColors,
         LocalStyleTokens provides styleTokens,
-        LocalThemeManager provides themeManager
+        LocalThemeManager provides themeManager,
+        LocalReduceMotion provides reduceMotion
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            typography = typography,
+            motionScheme = motionScheme,
             shapes = shapes,
+            typography = typography,
             content = content
         )
     }

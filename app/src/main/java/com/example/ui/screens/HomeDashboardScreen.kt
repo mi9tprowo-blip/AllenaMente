@@ -26,6 +26,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.data.model.CognitivePillar
+import com.example.ui.components.MorphingIconContainer
+import com.example.ui.components.pillarShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -53,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,6 +103,7 @@ import com.example.ui.components.tactilePressScale
 import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.border
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -217,7 +229,7 @@ fun HomeDashboardScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = pillars.streakFlame.copy(alpha = 0.13f),
-                    border = BorderStroke(style.cardBorderWidth, pillars.streakFlame.copy(alpha = 0.35f)),
+                    border = style.border(pillars.streakFlame.copy(alpha = 0.35f)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
@@ -252,7 +264,7 @@ fun HomeDashboardScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = pillars.streakIce.copy(alpha = 0.13f),
-                    border = BorderStroke(style.cardBorderWidth, pillars.streakIce.copy(alpha = 0.35f)),
+                    border = style.border(pillars.streakIce.copy(alpha = 0.35f)),
                     modifier = Modifier.weight(1.25f)
                 ) {
                     Row(
@@ -268,7 +280,7 @@ fun HomeDashboardScreen(
                         )
                         Column {
                             Text(
-                                text = "${profile.streakFreezesAvailable}/1 protetto",
+                                text = if (profile.streakFreezesAvailable == 1) "1 disponibile" else "${profile.streakFreezesAvailable} disponibili",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
@@ -311,7 +323,7 @@ fun HomeDashboardScreen(
                 Card(
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.secondary)
+                    border = style.border(MaterialTheme.colorScheme.secondary)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -358,7 +370,7 @@ fun HomeDashboardScreen(
                 Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                border = style.border(MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -465,10 +477,10 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        DailyRingBadge("Logica", todayStat?.logicCompleted == true, pillars.logic)
-                        DailyRingBadge("Memoria", todayStat?.memoryCompleted == true, pillars.memory)
-                        DailyRingBadge("Riflessi", todayStat?.reflexCompleted == true, pillars.reflex)
-                        DailyRingBadge("Empatia", todayStat?.empathyCompleted == true, pillars.empathy)
+                        DailyRingBadge(CognitivePillar.LOGIC, "Logica", todayStat?.logicCompleted == true, pillars.logic)
+                        DailyRingBadge(CognitivePillar.MEMORY, "Memoria", todayStat?.memoryCompleted == true, pillars.memory)
+                        DailyRingBadge(CognitivePillar.REFLEX, "Riflessi", todayStat?.reflexCompleted == true, pillars.reflex)
+                        DailyRingBadge(CognitivePillar.EMPATHY, "Empatia", todayStat?.empathyCompleted == true, pillars.empathy)
                     }
 
                     // Flusso Zen Quick Toggle
@@ -544,9 +556,7 @@ fun HomeDashboardScreen(
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    style.cardBorderWidth,
-                    if (balanceInsight.needsRecoveryBreak) pillars.memory else MaterialTheme.colorScheme.outlineVariant
+                border = style.border(if (balanceInsight.needsRecoveryBreak) pillars.memory else MaterialTheme.colorScheme.outlineVariant
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -743,7 +753,7 @@ fun HomeDashboardScreen(
                 interactionSource = feedbackInteraction,
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                border = style.border(MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .tactilePressScale(feedbackInteraction, pressedScale = 0.975f)
@@ -833,79 +843,48 @@ fun HomeDashboardScreen(
     }
 }
 
+/**
+ * Daily pillar badge. Not done yet: tonal circle with the pillar icon. Done: the container morphs
+ * (M3 Expressive spatial spring + quarter turn) into the pillar's signature shape, filled with the
+ * pillar colour, and the icon becomes a check. Replaces the old fake 54° arc that looked like
+ * partial progress even when nothing had been done.
+ */
 @Composable
-private fun DailyRingBadge(label: String, completed: Boolean, accent: Color) {
-    val sweep by animateFloatAsState(
-        targetValue = if (completed) 360f else 54f,
-        animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = label
+private fun DailyRingBadge(pillar: CognitivePillar, label: String, completed: Boolean, accent: Color) {
+    val icon = when (pillar) {
+        CognitivePillar.LOGIC -> Icons.Rounded.GridView
+        CognitivePillar.MEMORY -> Icons.Rounded.AutoAwesome
+        CognitivePillar.REFLEX -> Icons.Rounded.Bolt
+        CognitivePillar.EMPATHY -> Icons.Rounded.Favorite
+    }
+    val container by animateColorAsState(
+        targetValue = if (completed) accent else accent.copy(alpha = 0.14f),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "${label}_container"
     )
-    val iconScale by animateFloatAsState(
-        targetValue = if (completed) 1.08f else 0.94f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "${label}_scale"
-    )
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(modifier = Modifier.size(62.dp), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(58.dp)) {
-                val strokePx = 6.5.dp.toPx()
-                if (completed) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.26f), Color.Transparent)
-                        ),
-                        radius = size.minDimension * 0.62f
-                    )
-                }
-                drawArc(
-                    color = accent.copy(alpha = 0.16f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(accent.copy(alpha = 0.72f), accent, accent)
-                    ),
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
-            if (completed) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = "$label completato",
-                    tint = accent,
-                    modifier = Modifier
-                        .size(23.dp)
-                        .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
-                        }
-                )
-            } else {
-                Icon(
-                    Icons.Rounded.Bolt,
-                    contentDescription = "$label da completare",
-                    tint = accent.copy(alpha = 0.68f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = if (completed) "$label completato oggi" else "$label da completare"
         }
+    ) {
+        MorphingIconContainer(
+            icon = if (completed) Icons.Rounded.Check else icon,
+            active = completed,
+            restShape = MaterialShapes.Circle,
+            activeShape = pillarShape(pillar),
+            containerColor = container,
+            // Light pillar tones (dark theme) need a dark check mark to stay readable.
+            contentColor = if (!completed) accent else if (accent.luminance() > 0.45f) Color(0xFF1B1B1F) else Color.White,
+            size = 60.dp,
+            iconSize = if (completed) 28.dp else 24.dp
+        )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = if (completed) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (completed) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (completed) FontWeight.Bold else FontWeight.Medium
         )
     }
 }
@@ -926,7 +905,7 @@ private fun BonusQuickCard(
         interactionSource = interactionSource,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(style.cardBorderWidth, accent.copy(alpha = 0.42f)),
+        border = style.border(accent.copy(alpha = 0.42f)),
         elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 2.dp),
         modifier = modifier.tactilePressScale(interactionSource, pressedScale = 0.96f)
     ) {

@@ -1,6 +1,19 @@
 package com.example
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.data.local.GdprExportSharer
+import com.example.data.local.LocalDataCleaner
+import com.example.data.local.LocalProgressStore
+import com.example.ui.components.ExpressiveLoading
+import com.example.ui.components.ShapeShiftingContainer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -124,7 +137,22 @@ import com.example.widget.AllenaMenteMicroSparkWidget
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
+private const val SESSION_PREFS_NAME = "allenamente_session_prefs"
+private const val KEY_OFFLINE_MODE = "offline_mode"
 private const val PROVISIONAL_SESSION_KEY = "provisional_local_session"
+
+private data class MainNavTab(
+    val labelRes: Int,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val MainNavTabs = listOf(
+    MainNavTab(R.string.nav_home, Icons.Outlined.Home, Icons.Rounded.Home, "tab_home"),
+    MainNavTab(R.string.nav_exercises, Icons.Outlined.FitnessCenter, Icons.Rounded.FitnessCenter, "tab_exercises"),
+    MainNavTab(R.string.nav_results, Icons.Outlined.BarChart, Icons.Rounded.BarChart, "tab_results")
+)
 
 private sealed interface ShellDestination {
     data object Privacy : ShellDestination
@@ -208,7 +236,17 @@ private fun AppRoot(
     val firebaseReady = remember(googleSignInHelper) { googleSignInHelper.isFirebaseReady }
 
     var currentUser by remember { mutableStateOf(googleSignInHelper.currentUser) }
-    var isProvisionalMode by remember { mutableStateOf(false) }
+    // Remember the "senza account" choice across process restarts (before, the user had to pick
+    // "Continua senza account" again on every cold start even though the data was on device).
+    val sessionPrefs = remember(context) {
+        context.getSharedPreferences(SESSION_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+    }
+    var isProvisionalMode by remember {
+        mutableStateOf(sessionPrefs.getBoolean(KEY_OFFLINE_MODE, false))
+    }
+    LaunchedEffect(isProvisionalMode) {
+        sessionPrefs.edit().putBoolean(KEY_OFFLINE_MODE, isProvisionalMode).apply()
+    }
     var checkedAutoSignIn by remember {
         mutableStateOf(!googleSignInHelper.isConfigured || currentUser != null)
     }
@@ -258,9 +296,7 @@ private fun AppRoot(
                             PrivacyPolicyScreen(onBack = { showAuthPrivacyPolicy = false })
                         }
                         !checkedAutoSignIn -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
-                            }
+                            ExpressiveLoading(label = null)
                         }
                         else -> {
                             AuthScreen(
@@ -300,13 +336,15 @@ private fun AppRoot(
                             val databaseId = app.getString(R.string.firestore_database_id)
                             AllenaMenteRepository(FirebaseFirestore.getInstance(databaseId))
                         }
+                        val localOnly = provisionalActive || !firebaseReady
                         AllenaMenteViewModel(
                             repository = repo,
                             aiCoachService = AiCoachService(),
                             currentUserId = sessionKey,
-                            googleDisplayName = user?.displayName ?: "Tester Provvisorio",
-                            isProvisionalMode = provisionalActive || !firebaseReady,
-                            analytics = analytics
+                            googleDisplayName = user?.displayName,
+                            isProvisionalMode = localOnly,
+                            analytics = analytics,
+                            localStore = if (localOnly) LocalProgressStore(app) else null
                         )
                     }
                 }
@@ -407,10 +445,11 @@ private fun AuthenticatedAllenaMenteShell(
     val unlockedBadgesCount = remember(mergedBadges) { mergedBadges.count { it.unlocked } }
 
     var programProgress by remember(context) { mutableStateOf(GuidedProgramStore.load(context)) }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Esercizi, 2=Risultati
+    // Saved across rotation / theme changes (it used to reset to Home every time).
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Home, 1=Esercizi, 2=Risultati
     var showSettings by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
-    var showPrivacyPolicy by remember { mutableStateOf(false) }
+    var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showRecoveryDialog by remember { mutableStateOf(false) }
     var showWeeklyTournamentSheet by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -430,6 +469,12 @@ private fun AuthenticatedAllenaMenteShell(
             if ((todayStat?.sessionsCount ?: 0) > 0) {
                 ReminderHelper.recordWorkoutCompletedToday(context, viewModel.todayDateKey)
             }
+        }
+    }
+
+    // The widget mirrors the real persisted state (rings of *today*, streak, speed index).
+    LaunchedEffect(profileUi, todayStat?.completedRingsCount, profile.currentStreak, profile.speedIndex) {
+        if (profileUi is UiState.Success) {
             AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
                 context = context,
                 ringsDone = todayStat?.completedRingsCount ?: 0,
@@ -502,7 +547,7 @@ private fun AuthenticatedAllenaMenteShell(
     ) {
         val (screenName, screenClass) = when {
             showPrivacyPolicy -> "privacy_policy" to "PrivacyPolicyScreen"
-            activeGame != null -> "game_${activeGame!!.gameId}" to "GameSessionScreen"
+            activeGame != null -> "game_${activeGame?.gameId}" to "GameSessionScreen"
             showTutorial -> "tutorial_dialog" to "AllenaMenteTutorialDialog"
             showFeedbackDialog -> "feedback_dialog" to "UserFeedbackDialog"
             showSettings -> "settings_sheet" to "SettingsBottomSheet"
@@ -516,8 +561,9 @@ private fun AuthenticatedAllenaMenteShell(
     }
 
     LaunchedEffect(snackbarMsg) {
-        if (!snackbarMsg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(snackbarMsg!!)
+        val message = snackbarMsg
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
             viewModel.clearSnackbar()
         }
     }
@@ -531,20 +577,27 @@ private fun AuthenticatedAllenaMenteShell(
         ProvideAdaptiveLayout { adaptive ->
         val currentStyle = LocalStyleTokens.current
 
+        val currentGame = activeGame
         val shellDestination: ShellDestination = when {
             showPrivacyPolicy -> ShellDestination.Privacy
-            activeGame != null -> ShellDestination.Game(activeGame!!)
+            currentGame != null -> ShellDestination.Game(currentGame)
             else -> ShellDestination.Main
         }
 
+        // Back: Privacy -> app, secondary tab -> Home (the game screen handles its own Back).
+        BackHandler(enabled = showPrivacyPolicy) { showPrivacyPolicy = false }
+        BackHandler(enabled = !showPrivacyPolicy && currentGame == null && selectedTab != 0) { selectedTab = 0 }
+
+        val motion = MaterialTheme.motionScheme
         AnimatedContent(
             targetState = shellDestination,
+            contentKey = { it::class },
             transitionSpec = {
-                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing)))
+                (fadeIn(motion.defaultEffectsSpec()) +
+                    scaleIn(initialScale = 0.92f, animationSpec = motion.slowSpatialSpec()))
                     .togetherWith(
-                        fadeOut(tween(190, easing = FastOutSlowInEasing)) +
-                            scaleOut(targetScale = 1.02f, animationSpec = tween(190))
+                        fadeOut(motion.fastEffectsSpec()) +
+                            scaleOut(targetScale = 1.04f, animationSpec = motion.fastSpatialSpec())
                     )
             },
             label = "shell_to_game_transition"
@@ -585,12 +638,6 @@ private fun AuthenticatedAllenaMenteShell(
                                         )
                                     )
                                 }
-                                AllenaMenteMicroSparkWidget.saveSnapshotAndRefresh(
-                                    context = context,
-                                    ringsDone = ((todayStat?.completedRingsCount ?: 0) + 1).coerceAtMost(4),
-                                    streak = maxOf(1, profile.currentStreak),
-                                    speedIndex = profile.speedIndex
-                                )
                             }
                         },
                         onAdvanceCircuit = { viewModel.advanceDailyCircuitIfApplicable() },
@@ -671,28 +718,22 @@ private fun AuthenticatedAllenaMenteShell(
             },
             bottomBar = {
                 if (!adaptive.useNavigationRail) {
-                    NavigationBar(windowInsets = WindowInsets.navigationBars) {
-                        NavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            icon = { Icon(if (selectedTab == 0) Icons.Rounded.Home else Icons.Outlined.Home, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_home)) },
-                            modifier = Modifier.testTag("tab_home")
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            icon = { Icon(if (selectedTab == 1) Icons.Rounded.FitnessCenter else Icons.Outlined.FitnessCenter, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_exercises)) },
-                            modifier = Modifier.testTag("tab_exercises")
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            icon = { Icon(if (selectedTab == 2) Icons.Rounded.BarChart else Icons.Outlined.BarChart, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_results)) },
-                            modifier = Modifier.testTag("tab_results")
-                        )
+                    // Material 3 Expressive short navigation bar (pill indicator, spring motion).
+                    ShortNavigationBar {
+                        MainNavTabs.forEachIndexed { index, tab ->
+                            ShortNavigationBarItem(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = {
+                                    Icon(
+                                        if (selectedTab == index) tab.selectedIcon else tab.icon,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
                     }
                 }
             }
@@ -703,92 +744,59 @@ private fun AuthenticatedAllenaMenteShell(
                     .padding(innerPadding)
             ) {
                 if (adaptive.useNavigationRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                    // Material 3 Expressive wide navigation rail with a shape-shifting brand mark.
+                    WideNavigationRail(
                         header = {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
+                            ShapeShiftingContainer(
+                                shapes = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny),
                                 color = MaterialTheme.colorScheme.primaryContainer,
+                                periodMs = 3200,
                                 modifier = Modifier
                                     .padding(top = 8.dp, bottom = 12.dp)
-                                    .size(44.dp)
+                                    .size(52.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Psychology,
-                                        contentDescription = stringResource(R.string.app_name),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Psychology,
+                                    contentDescription = stringResource(R.string.app_name),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
                         },
                         modifier = Modifier.testTag("adaptive_navigation_rail")
                     ) {
-                        NavigationRailItem(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            icon = { Icon(if (selectedTab == 0) Icons.Rounded.Home else Icons.Outlined.Home, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_home)) },
-                            modifier = Modifier.testTag("tab_home")
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            icon = { Icon(if (selectedTab == 1) Icons.Rounded.FitnessCenter else Icons.Outlined.FitnessCenter, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_exercises)) },
-                            modifier = Modifier.testTag("tab_exercises")
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            icon = { Icon(if (selectedTab == 2) Icons.Rounded.BarChart else Icons.Outlined.BarChart, contentDescription = null) },
-                            label = { Text(stringResource(R.string.nav_results)) },
-                            modifier = Modifier.testTag("tab_results")
-                        )
-                        Spacer(Modifier.weight(1f))
+                        MainNavTabs.forEachIndexed { index, tab ->
+                            WideNavigationRailItem(
+                                railExpanded = false,
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = {
+                                    Icon(
+                                        if (selectedTab == index) tab.selectedIcon else tab.icon,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                        Spacer(Modifier.height(24.dp))
                         IconButton(
                             onClick = {
                                 viewModel.resetFeedbackState()
                                 showFeedbackDialog = true
                             },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("rail_feedback_button")
+                            modifier = Modifier.size(48.dp).testTag("rail_feedback_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Feedback,
-                                contentDescription = "Invia feedback al team",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = { themeManager.toggleLightDark(currentStyle.isDark) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("rail_theme_toggle_button")
-                        ) {
-                            Icon(
-                                imageVector = if (currentStyle.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = if (currentStyle.isDark) "Passa al tema chiaro" else "Passa al tema scuro",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Rounded.Feedback, contentDescription = "Invia feedback al team")
                         }
                         IconButton(
                             onClick = { showSettings = true },
-                            modifier = Modifier
-                                .padding(bottom = 8.dp)
-                                .size(48.dp)
-                                .testTag("rail_settings_button")
+                            modifier = Modifier.size(48.dp).testTag("rail_settings_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Apri Profilo e Impostazioni",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Rounded.Settings, contentDescription = "Apri Profilo e Impostazioni")
                         }
                     }
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Box(
@@ -798,13 +806,7 @@ private fun AuthenticatedAllenaMenteShell(
                 ) {
                 when (profileUi) {
                     is UiState.Loading, is UiState.Idle -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
-                                Spacer(Modifier.height(12.dp))
-                                Text("Sincronizzazione profilo AllenaMente…", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        ExpressiveLoading(label = stringResource(R.string.loading_profile))
                     }
 
                     is UiState.Error -> {
@@ -821,14 +823,13 @@ private fun AuthenticatedAllenaMenteShell(
                         AnimatedContent(
                             targetState = selectedTab,
                             transitionSpec = {
+                                // Shared-axis X driven by the expressive spring motion scheme.
                                 val direction = if (targetState > initialState) 1 else -1
-                                (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                    scaleIn(initialScale = 0.975f, animationSpec = tween(260, easing = FastOutSlowInEasing)) +
-                                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 12 * direction })
+                                (fadeIn(motion.defaultEffectsSpec()) +
+                                    slideInHorizontally(motion.defaultSpatialSpec()) { it / 8 * direction })
                                     .togetherWith(
-                                        fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                                            scaleOut(targetScale = 0.985f, animationSpec = tween(180)) +
-                                            slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 12 * direction }
+                                        fadeOut(motion.fastEffectsSpec()) +
+                                            slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 8 * direction }
                                     )
                             },
                             label = "main_tab_shared_axis"
@@ -900,8 +901,9 @@ private fun AuthenticatedAllenaMenteShell(
                                     favoriteGameIds = favoriteGameIds,
                                     programProgress = programProgress,
                                     onSelectProgram = { chosen ->
+                                        // Choosing a program no longer silently changes the app-wide
+                                        // appearance preset (text size, borders): that stays in Settings.
                                         programProgress = GuidedProgramStore.selectProgram(context, chosen)
-                                        themeManager.setPreset(chosen.recommendedPreset)
                                         if (chosen.preferZen && !profile.zenFlowMode) {
                                             viewModel.updatePreferences(zenFlowMode = true)
                                         }
@@ -936,14 +938,15 @@ private fun AuthenticatedAllenaMenteShell(
                                     onShareDuelChallenge = { gameId, level ->
                                         analytics.logShare("duel_challenge", "${gameId}_lv$level")
                                         val seed = Mulberry32.seedFor(gameId, level, (System.currentTimeMillis() and 0xFFFFFF).toInt())
+                                        // Open challenge: no score yet (it used to send a fake 750 pt record).
                                         val msg = DuelLinkCodec.buildShareMessage(
                                             gameId = gameId,
                                             level = level,
                                             seed = seed,
                                             challengerName = profile.displayName,
-                                            score = 750,
-                                            reactionMs = 680,
-                                            accuracy = 85
+                                            score = 0,
+                                            reactionMs = 0,
+                                            accuracy = 0
                                         )
                                         val send = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
@@ -1130,17 +1133,18 @@ private fun AuthenticatedAllenaMenteShell(
                 onExportGdprJson = {
                     analytics.logShare("gdpr_export_json", "user_data")
                     viewModel.exportUserDataJson { json ->
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "AllenaMente Export GDPR JSON")
-                            putExtra(Intent.EXTRA_TEXT, json)
-                        }
-                        context.startActivity(Intent.createChooser(send, "Esporta Dati JSON AllenaMente"))
+                        // Shared as a file via FileProvider: large exports passed as EXTRA_TEXT
+                        // crashed with TransactionTooLargeException.
+                        runCatching { GdprExportSharer.share(context, json) }
+                            .onFailure { viewModel.showMessage("Impossibile preparare il file di esportazione.") }
                     }
                 },
                 onConfirmFullReset = {
                     showSettings = false
-                    viewModel.deleteAllUserData(onDeleted = onSignOut)
+                    viewModel.deleteAllUserData(onDeleted = {
+                        LocalDataCleaner.clearAll(context)
+                        onSignOut()
+                    })
                 },
                 onSignOut = {
                     showSettings = false

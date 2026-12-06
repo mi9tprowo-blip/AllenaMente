@@ -32,7 +32,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -92,7 +92,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
-private const val PROVISIONAL_ACCESS_CODE = "0000"
 
 @Composable
 fun AuthScreen(
@@ -111,18 +110,6 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showProvisionalPanel by remember { mutableStateOf(false) }
-    var provisionalPin by remember { mutableStateOf("") }
-    var provisionalError by remember { mutableStateOf<String?>(null) }
-    val invalidPinMessage = stringResource(R.string.provisional_mode_invalid_pin)
-
-    fun submitProvisionalPin() {
-        if (provisionalPin.trim() == PROVISIONAL_ACCESS_CODE) {
-            provisionalError = null
-            onProvisionalAccess()
-        } else {
-            provisionalError = invalidPinMessage
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -340,7 +327,7 @@ fun AuthScreen(
                     Text("Accesso in corso…", style = MaterialTheme.typography.labelLarge)
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Login,
+                        imageVector = Icons.AutoMirrored.Rounded.Login,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -425,33 +412,8 @@ fun AuthScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        OutlinedTextField(
-                            value = provisionalPin,
-                            onValueChange = { input ->
-                                val digits = input.filter { it.isDigit() }.take(4)
-                                provisionalPin = digits
-                                if (provisionalError != null) provisionalError = null
-                            },
-                            label = { Text(stringResource(R.string.provisional_mode_pin_label)) },
-                            placeholder = { Text("0000") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.NumberPassword,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { submitProvisionalPin() }),
-                            isError = provisionalError != null,
-                            supportingText = provisionalError?.let { err ->
-                                { Text(err, color = MaterialTheme.colorScheme.error) }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("provisional_pin_input")
-                        )
                         Button(
-                            onClick = { submitProvisionalPin() },
-                            enabled = provisionalPin.length == 4,
+                            onClick = onProvisionalAccess,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()

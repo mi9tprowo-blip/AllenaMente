@@ -79,6 +79,7 @@ import com.example.ui.components.tactilePressScale
 import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
+import com.example.ui.theme.border
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,7 +163,7 @@ fun GymCatalogScreen(
             Card(
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                border = style.border(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("guided_program_card")
@@ -241,7 +242,7 @@ fun GymCatalogScreen(
                 onClick = onOpenWeeklyTournament,
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
-                border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                border = style.border(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("catalog_weekly_tournament_card")
@@ -278,7 +279,7 @@ fun GymCatalogScreen(
                 Card(
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
-                    border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    border = style.border(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("favorites_routine_banner")
@@ -467,7 +468,7 @@ fun GymCatalogScreen(
                 Card(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(style.cardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                    border = style.border(MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = if (style.cardBorderWidth > 1.dp) 0.dp else 3.dp),
                     modifier = Modifier
                         .weight(1f)

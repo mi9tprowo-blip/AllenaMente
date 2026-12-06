@@ -1,19 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. Same policy as backup_rules.xml. -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="sharedpref" path="allenamente_global_theme_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_favorites_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_weekly_goal_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_soundscape_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_guided_programs_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_haptics_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_analytics_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_local_progress_prefs.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="sharedpref" path="allenamente_global_theme_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_favorites_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_weekly_goal_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_soundscape_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_guided_programs_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_haptics_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_analytics_prefs.xml" />
+        <include domain="sharedpref" path="allenamente_local_progress_prefs.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>
