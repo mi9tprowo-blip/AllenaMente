@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -265,13 +267,14 @@ fun ProfileScreen(
                     }
                     item { SectionHeader("Mascotte e suono di vittoria") }
                     item {
+                        val isCurrentlyDark = com.example.ui.theme.LocalStyleTokens.current.isDark
                         ChipRow {
                             MascotType.entries.forEach { m ->
                                 FilterChip(
                                     selected = profile.mascotEnum() == m,
                                     onClick = {
                                         onSelectMascot(m)
-                                        SoundSynthEngine.playMascotSignature(m, profile.soundEnabled, themeMode == ThemeMode.DARK)
+                                        SoundSynthEngine.playMascotSignature(m, profile.soundEnabled, isCurrentlyDark)
                                     },
                                     label = { Text(m.labelIt) }
                                 )
@@ -351,7 +354,8 @@ private fun AccountCard(profile: UserProfile, userEmail: String?, isCloudSynced:
             if (isCloudSynced) {
                 TextButton(onClick = onSignOut, modifier = Modifier.testTag("settings_sign_out_button")) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("  Esci dall'account")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Esci dall'account")
                 }
             } else {
                 // Offline mode used to show a permanent banner on every tab; the way back to Google

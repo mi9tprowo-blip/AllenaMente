@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
@@ -119,6 +121,7 @@ fun TrainScreen(
                     g.pillar.titleIt.lowercase().contains(q))
         }
     }
+    val groupedGames = remember(filtered) { filtered.groupBy { it.pillar } }
     val browsing = query.isBlank() && pillarFilter == null && !favoritesOnly
 
     MainTabScaffold(
@@ -244,7 +247,7 @@ fun TrainScreen(
             }
         }
 
-        filtered.groupBy { it.pillar }.forEach { (pillar, games) ->
+        groupedGames.forEach { (pillar, games) ->
             item(key = "h_${pillar.name}") { SectionHeader("${pillar.titleIt} · ${games.size}") }
             item(key = "g_${pillar.name}") {
                 ListGroup {
@@ -361,7 +364,10 @@ private fun GameDetailSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -466,7 +472,10 @@ private fun ProgramSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text("Percorso di 14 giorni", style = MaterialTheme.typography.headlineSmallEmphasized)

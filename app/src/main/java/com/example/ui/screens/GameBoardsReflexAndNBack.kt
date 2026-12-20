@@ -136,7 +136,7 @@ fun DualNBackBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone
                                     Text(
                                         text = activeStep.symbol,
                                         style = MaterialTheme.typography.headlineLarge,
-                                        color = Color.White,
+                                        color = com.example.ui.components.onAccent(pillars.memory),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -291,9 +291,7 @@ fun ImpulseInhibitionBoard(level: Int, seed: Int, sound: Boolean, night: Boolean
             Text(
                 text = when {
                     !showingStimulus -> "+"
-                    tapFeedback != null -> tapFeedback!!
-                    isGo -> "GO • TOCCA!"
-                    else -> "STOP • FRENA!"
+                    else -> tapFeedback ?: if (isGo) "GO • TOCCA!" else "STOP • FRENA!"
                 },
                 style = MaterialTheme.typography.headlineLarge,
                 color = if (showingStimulus) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -631,7 +629,11 @@ fun TrailMakingBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDo
                         }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(n.label, fontWeight = FontWeight.Bold, color = if (done) Color.White else MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            n.label,
+                            fontWeight = FontWeight.Bold,
+                            color = if (done) com.example.ui.components.onAccent(pillars.success) else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

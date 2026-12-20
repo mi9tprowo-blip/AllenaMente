@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -230,7 +230,7 @@ fun VerbalCompassBoard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = pillars.memory, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = pillars.memory, modifier = Modifier.size(18.dp))
                 Text(ch.categoryIt, style = MaterialTheme.typography.titleSmall, color = pillars.memory, fontWeight = FontWeight.Bold)
             }
             Text("${index + 1}/${challenges.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
@@ -134,7 +134,7 @@ fun badgeIconFor(badgeId: String): ImageVector = when (badgeId) {
     "zen_mind" -> Icons.Rounded.SelfImprovement
     "empathy_heart" -> Icons.Rounded.Favorite
     "harmony_85" -> Icons.Rounded.Balance
-    "level_5" -> Icons.Rounded.TrendingUp
+    "level_5" -> Icons.AutoMirrored.Rounded.TrendingUp
     "sessions_20" -> Icons.Rounded.WorkspacePremium
     "speed_750" -> Icons.Rounded.Speed
     else -> Icons.Rounded.EmojiEvents

@@ -55,11 +55,9 @@ class AllenaMenteRepository(
         return uid
     }
 
-    fun todayDateKey(): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    fun todayDateKey(): String = ProgressionCalculator.dateKey()
 
-    fun currentMonthKey(): String =
-        SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+    fun currentMonthKey(): String = ProgressionCalculator.monthKey()
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
         require(userId.isNotBlank()) { "userId must not be blank" }
@@ -565,7 +563,7 @@ class AllenaMenteRepository(
 
             val root = JSONObject().apply {
                 put("app", "AllenaMente")
-                put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
+                put("exportedAt", formatUtcIso(Date()))
                 put("userId", uid)
                 put("profile", docToJson(profileSnap.data))
                 put(
@@ -648,12 +646,16 @@ class AllenaMenteRepository(
         /** Max wait for a server ack before treating a write as queued offline. */
         const val SERVER_ACK_TIMEOUT_MS = 2_500L
 
+        /** Formats a [Date] in UTC ISO-8601 format (`yyyy-MM-dd'T'HH:mm:ss'Z'`). */
+        fun formatUtcIso(date: Date): String =
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(date)
+
         /** Converts Firestore values (Timestamp, nested maps, lists) into JSON-friendly values. */
         fun toJsonValue(value: Any?): Any? = when (value) {
             null -> JSONObject.NULL
-            is Timestamp -> SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-                .format(value.toDate())
+            is Timestamp -> formatUtcIso(value.toDate())
             is Map<*, *> -> JSONObject().apply { value.forEach { (k, v) -> put(k.toString(), toJsonValue(v)) } }
             is List<*> -> JSONArray().apply { value.forEach { put(toJsonValue(it)) } }
             else -> value

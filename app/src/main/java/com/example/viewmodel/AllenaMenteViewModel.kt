@@ -141,73 +141,49 @@ class AllenaMenteViewModel(
         store.saveBadges((localBadges.value as? UiState.Success)?.data.orEmpty())
     }
 
-    // Two-tier Flow error unwrapping for UserProfile (Firestore when authenticated, in-memory when provisional)
+    private fun <T> kotlinx.coroutines.flow.Flow<T>.asUiStateFlow(
+        errorLogLabel: String,
+        fallbackErrorMessage: String
+    ): StateFlow<UiState<T>> = this
+        .map<T, UiState<T>> { UiState.Success(it) }
+        .catch { error ->
+            val fsError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsError == null && error is CancellationException) throw error
+            val root = fsError ?: error
+            Log.w(VM_TAG, "Error observing $errorLogLabel", root)
+            emit(UiState.Error(root.localizedMessage ?: fallbackErrorMessage))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    // Two-tier Flow error unwrapping (Firestore when authenticated, persisted local state when offline)
     val profileState: StateFlow<UiState<UserProfile?>> = if (useLocalOnly) {
         localProfile.asStateFlow()
     } else {
         repository!!.observeUserProfile(currentUserId)
-            .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(VM_TAG, "Error observing profile", root)
-                emit(UiState.Error(root.localizedMessage ?: "Errore nel caricamento profilo."))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+            .asUiStateFlow("profile", "Errore nel caricamento profilo.")
     }
 
     val sessionsState: StateFlow<UiState<List<TrainingSession>>> = if (useLocalOnly) {
         localSessions.asStateFlow()
     } else {
         repository!!.observeRecentSessions(currentUserId)
-            .map<List<TrainingSession>, UiState<List<TrainingSession>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(VM_TAG, "Error observing sessions", root)
-                emit(UiState.Error(root.localizedMessage ?: "Errore nel caricamento sessioni."))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+            .asUiStateFlow("sessions", "Errore nel caricamento sessioni.")
     }
 
     val dailyStatsState: StateFlow<UiState<List<DailyStat>>> = if (useLocalOnly) {
         localDailyStats.asStateFlow()
     } else {
         repository!!.observeDailyStats(currentUserId)
-            .map<List<DailyStat>, UiState<List<DailyStat>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(VM_TAG, "Error observing daily stats", root)
-                emit(UiState.Error(root.localizedMessage ?: "Errore nel caricamento statistiche."))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+            .asUiStateFlow("daily stats", "Errore nel caricamento statistiche.")
     }
 
     val badgesState: StateFlow<UiState<List<UserBadge>>> = if (useLocalOnly) {
         localBadges.asStateFlow()
     } else {
         repository!!.observeBadges(currentUserId)
-            .map<List<UserBadge>, UiState<List<UserBadge>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(VM_TAG, "Error observing badges", root)
-                emit(UiState.Error(root.localizedMessage ?: "Errore nel caricamento badge."))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+            .asUiStateFlow("badges", "Errore nel caricamento badge.")
     }
 
     private val _newlyUnlockedBadges = MutableStateFlow<List<AchievementBadge>>(emptyList())
@@ -877,25 +853,14 @@ class AllenaMenteViewModel(
 
     fun exportUserDataJson(onExportReady: (String) -> Unit) {
         if (useLocalOnly) {
-            val profile = (localProfile.value as? UiState.Success)?.data
-            val sessions = (localSessions.value as? UiState.Success)?.data.orEmpty()
-            val root = JSONObject().apply {
-                put("app", "AllenaMente")
-                put("mode", "offline_locale")
-                put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
-                put("displayName", profile?.displayName ?: DEFAULT_LOCAL_NAME)
-                put("speedIndex", profile?.speedIndex ?: 500)
-                put("sessionsCount", sessions.size)
-                put(
-                    "sessions",
-                    JSONArray().apply {
-                        sessions.forEach { s ->
-                            put(LocalProgressStore.sessionTo(s))
-                        }
-                    }
+            onExportReady(
+                buildOfflineExportJson(
+                    profile = (localProfile.value as? UiState.Success)?.data,
+                    sessions = (localSessions.value as? UiState.Success)?.data.orEmpty(),
+                    dailyStats = (localDailyStats.value as? UiState.Success)?.data.orEmpty(),
+                    badges = (localBadges.value as? UiState.Success)?.data.orEmpty()
                 )
-            }
-            onExportReady(root.toString(2))
+            )
             return
         }
         viewModelScope.launch {
@@ -941,5 +906,35 @@ class AllenaMenteViewModel(
     companion object {
         const val DEFAULT_LOCAL_NAME = "Esploratore"
         private const val LOCAL_SESSION_LIMIT = 200
+
+        /** Builds a complete GDPR-compliant JSON export for offline mode matching cloud export parity. */
+        fun buildOfflineExportJson(
+            profile: UserProfile?,
+            sessions: List<TrainingSession>,
+            dailyStats: List<DailyStat>,
+            badges: List<UserBadge>,
+            now: Date = Date()
+        ): String {
+            val utcIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(now)
+            val root = JSONObject().apply {
+                put("app", "AllenaMente")
+                put("mode", "offline_locale")
+                put("exportedAt", utcIso)
+                put("displayName", profile?.displayName ?: DEFAULT_LOCAL_NAME)
+                put("speedIndex", profile?.speedIndex ?: 500)
+                if (profile != null) {
+                    put("profile", LocalProgressStore.profileTo(profile))
+                }
+                put("sessionsCount", sessions.size)
+                put("sessions", JSONArray().apply { sessions.forEach { put(LocalProgressStore.sessionTo(it)) } })
+                put("dailyStatsCount", dailyStats.size)
+                put("dailyStats", JSONArray().apply { dailyStats.forEach { put(LocalProgressStore.dailyTo(it)) } })
+                put("badgesCount", badges.size)
+                put("badges", JSONArray().apply { badges.forEach { put(LocalProgressStore.badgeTo(it)) } })
+            }
+            return root.toString(2)
+        }
     }
 }

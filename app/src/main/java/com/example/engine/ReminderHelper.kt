@@ -19,9 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -170,7 +168,7 @@ object ReminderHelper {
 
     fun hasCompletedWorkoutToday(
         context: Context,
-        todayKey: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        todayKey: String = ProgressionCalculator.dateKey()
     ): Boolean {
         val saved = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

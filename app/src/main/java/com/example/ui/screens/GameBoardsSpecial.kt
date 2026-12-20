@@ -303,7 +303,12 @@ fun PerspectiveCompassBoard(
         ) {
             if (round.directorSide == CompassDirection.WEST) {
                 Surface(shape = CircleShape, color = pillars.empathy) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Direttore a sinistra", tint = Color.White, modifier = Modifier.padding(8.dp).size(20.dp))
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = "Direttore a sinistra",
+                        tint = com.example.ui.components.onAccent(pillars.empathy),
+                        modifier = Modifier.padding(8.dp).size(20.dp)
+                    )
                 }
             }
 
@@ -349,14 +354,14 @@ fun PerspectiveCompassBoard(
                                             correctCount++
                                             SoundSynthEngine.playCorrect(soundEnabled, nightCalm)
                                             feedbackCorrect = true
-                                            feedbackText = "Esatto! ${round.explanationIt}"
+                                            feedbackText = "✓ Esatto! ${round.explanationIt}"
                                         } else {
                                             SoundSynthEngine.playError(soundEnabled, nightCalm)
                                             feedbackCorrect = false
                                             feedbackText = if (cell.occludedForDirector) {
-                                                "Quella cella ha uno schermo opaco: il Direttore non la vede! ${round.explanationIt}"
+                                                "✗ Quella cella ha uno schermo opaco: chi osserva non la vede! ${round.explanationIt}"
                                             } else {
-                                                "Quasi! ${round.explanationIt}"
+                                                "✗ Quasi! ${round.explanationIt}"
                                             }
                                         }
                                     }
@@ -389,7 +394,12 @@ fun PerspectiveCompassBoard(
 
             if (round.directorSide == CompassDirection.EAST) {
                 Surface(shape = CircleShape, color = pillars.empathy) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Direttore a destra", tint = Color.White, modifier = Modifier.padding(8.dp).size(20.dp))
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = "Direttore a destra",
+                        tint = com.example.ui.components.onAccent(pillars.empathy),
+                        modifier = Modifier.padding(8.dp).size(20.dp)
+                    )
                 }
             }
         }
@@ -398,14 +408,14 @@ fun PerspectiveCompassBoard(
             DirectorSideBadge("DIRETTORE QUI (GUARDA IN SU)", pillars.empathy)
         }
 
-        if (feedbackText != null) {
+        feedbackText?.let { feedback ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = (if (feedbackCorrect) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = feedbackText!!,
+                    text = feedback,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(12.dp)

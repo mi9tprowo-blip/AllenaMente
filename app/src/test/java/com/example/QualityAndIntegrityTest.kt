@@ -1,0 +1,157 @@
+package com.example
+
+import com.example.data.firebase.AllenaMenteRepository
+import com.example.data.model.CognitivePillar
+import com.example.data.model.DailyStat
+import com.example.data.model.GAMES_CATALOG
+import com.example.data.model.SessionResult
+import com.example.data.model.TrainingSession
+import com.example.data.model.UserBadge
+import com.example.data.model.UserProfile
+import com.example.engine.DuelLinkCodec
+import com.example.viewmodel.AllenaMenteViewModel
+import com.google.firebase.Timestamp
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Date
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class QualityAndIntegrityTest {
+
+    @Test
+    fun `offline GDPR export includes profile, sessions, dailyStats, badges, and UTC timestamp`() {
+        val now = Date(1767225600_000L) // 2026-01-01T00:00:00Z
+        val profile = UserProfile(
+            id = "offline",
+            userId = "offline",
+            displayName = "Marco",
+            ageCohort = "35-44",
+            currentStreak = 4,
+            bestStreak = 7,
+            logicScore = 68,
+            memoryScore = 62,
+            reflexScore = 71,
+            empathyScore = 59,
+            speedIndex = 640,
+            unlockedLevels = mapOf("raven-matrix" to 3L)
+        )
+        val sessions = listOf(
+            TrainingSession(
+                id = "s1",
+                gameId = "raven-matrix",
+                pillar = CognitivePillar.LOGIC.name,
+                level = 2,
+                score = 780,
+                accuracyPercent = 88,
+                avgReactionMs = 620,
+                durationSec = 45,
+                zenModeUsed = false,
+                duelSeed = null,
+                dateKey = "2026-01-01",
+                createdAt = Timestamp(now)
+            )
+        )
+        val dailyStats = listOf(
+            DailyStat(
+                id = "2026-01-01",
+                dateKey = "2026-01-01",
+                sessionsCount = 1,
+                totalScore = 780,
+                logicCompleted = true,
+                avgAccuracy = 88
+            )
+        )
+        val badges = listOf(
+            UserBadge(
+                id = "first_session",
+                badgeId = "first_session",
+                titleIt = "Primo Passo",
+                tier = "BRONZE",
+                category = "EXPLORER",
+                milestoneValue = 1
+            )
+        )
+
+        val raw = AllenaMenteViewModel.buildOfflineExportJson(profile, sessions, dailyStats, badges, now)
+        val root = JSONObject(raw)
+
+        assertEquals("AllenaMente", root.getString("app"))
+        assertEquals("offline_locale", root.getString("mode"))
+        assertEquals("2026-01-01T00:00:00Z", root.getString("exportedAt"))
+        assertEquals("Marco", root.getString("displayName"))
+        assertEquals(640, root.getInt("speedIndex"))
+
+        val profileJson = root.getJSONObject("profile")
+        assertEquals(4, profileJson.getInt("currentStreak"))
+        assertEquals(7, profileJson.getInt("bestStreak"))
+        assertEquals(3L, profileJson.getJSONObject("unlockedLevels").getLong("raven-matrix"))
+
+        assertEquals(1, root.getInt("sessionsCount"))
+        assertEquals(1, root.getJSONArray("sessions").length())
+        assertEquals(1, root.getInt("dailyStatsCount"))
+        assertEquals(1, root.getJSONArray("dailyStats").length())
+        assertEquals(1, root.getInt("badgesCount"))
+        assertEquals(1, root.getJSONArray("badges").length())
+    }
+
+    @Test
+    fun `catalog contains 17 unique games with end-user-friendly descriptions`() {
+        assertEquals(17, GAMES_CATALOG.size)
+        assertEquals(GAMES_CATALOG.size, GAMES_CATALOG.map { it.id }.toSet().size)
+
+        GAMES_CATALOG.forEach { game ->
+            assertTrue("Empty title for ${game.id}", game.titleIt.isNotBlank())
+            assertTrue("Empty shortDesc for ${game.id}", game.shortDescIt.isNotBlank())
+            assertTrue("Empty microTutorial for ${game.id}", game.microTutorialIt.isNotBlank())
+            assertFalse("Technical BFS jargon leaked in ${game.id}", game.shortDescIt.contains("BFS", ignoreCase = true))
+            assertFalse("Technical Director Task jargon leaked in ${game.id}", game.shortDescIt.contains("Director Task", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun `formatUtcIso always renders UTC ISO-8601 timestamp`() {
+        val epoch = Date(0L)
+        assertEquals("1970-01-01T00:00:00Z", AllenaMenteRepository.formatUtcIso(epoch))
+    }
+
+    @Test
+    fun `SessionResult defaults duelSeed to null for non-competitive sessions`() {
+        val result = SessionResult(
+            gameId = "quick-math",
+            pillar = CognitivePillar.LOGIC,
+            level = 1,
+            score = 500,
+            accuracyPercent = 80,
+            avgReactionMs = 600,
+            durationSec = 30,
+            zenModeUsed = false
+        )
+        assertNull(result.duelSeed)
+    }
+
+    @Test
+    fun `DuelLinkCodec preserves open challenge score zero`() {
+        val uri = DuelLinkCodec.buildDuelUri(
+            gameId = "raven-matrix",
+            level = 2,
+            seed = 12345,
+            challengerName = "Giulia",
+            score = 0,
+            reactionMs = 0,
+            accuracy = 0
+        )
+        val parsed = DuelLinkCodec.parseUri(android.net.Uri.parse(uri))
+        assertEquals("raven-matrix", parsed?.gameId)
+        assertEquals(2, parsed?.level)
+        assertEquals(12345, parsed?.seed)
+        assertEquals(0, parsed?.challengerScore)
+    }
+}

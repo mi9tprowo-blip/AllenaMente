@@ -296,10 +296,18 @@ private fun ProgressSubPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val story = remember(page, profile, sessions, dailyStats, balanceIndex) {
+        if (page == ProgressPage.STORY) WeeklyStoryEngine.generate(profile, sessions, dailyStats, balanceIndex) else null
+    }
+    val weeklyGoal = remember(page, dailyStats, weeklyGoalTarget) {
+        if (page == ProgressPage.CALENDAR) HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, weeklyGoalTarget) else null
+    }
+    val monthlyCalendar = remember(page, dailyStats, profile.lastFreezeUsedDate) {
+        if (page == ProgressPage.CALENDAR) HabitAndAchievementsEngine.buildMonthlyCalendar(dailyStats, profile.lastFreezeUsedDate) else null
+    }
     SubScreenScaffold(title = page.title, onBack = onBack) {
         when (page) {
-            ProgressPage.STORY -> {
-                val story = WeeklyStoryEngine.generate(profile, sessions, dailyStats, balanceIndex)
+            ProgressPage.STORY -> if (story != null) {
                 item {
                     Card(
                         shape = MaterialTheme.shapes.extraLarge,
@@ -341,13 +349,17 @@ private fun ProgressSubPage(
             ProgressPage.BADGES -> item { ProfileBadgesSection(badges = badges, isCloudSynced = isCloudSynced) }
 
             ProgressPage.CALENDAR -> {
-                item {
-                    WeeklyGoalBarCard(
-                        progress = HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, weeklyGoalTarget),
-                        onSelectTargetDays = onSelectWeeklyGoalTarget
-                    )
+                if (weeklyGoal != null) {
+                    item {
+                        WeeklyGoalBarCard(
+                            progress = weeklyGoal,
+                            onSelectTargetDays = onSelectWeeklyGoalTarget
+                        )
+                    }
                 }
-                item { MonthlyHabitCalendarCard(calendar = HabitAndAchievementsEngine.buildMonthlyCalendar(dailyStats, profile.lastFreezeUsedDate)) }
+                if (monthlyCalendar != null) {
+                    item { MonthlyHabitCalendarCard(calendar = monthlyCalendar) }
+                }
             }
 
             ProgressPage.TREND -> {

@@ -29,45 +29,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,13 +74,10 @@ import com.example.data.firebase.GameLaunchSource
 import com.example.data.firebase.GoogleSignInHelper
 import com.example.data.firebase.GoogleSignInResult
 import com.example.data.firebase.configureAppCheck
-import com.example.data.model.AppTheme
 import com.example.data.model.DuelChallenge
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -729,15 +704,16 @@ private fun AuthenticatedAllenaMenteShell(
                             )
                         },
                         onReplayWithSeed = { newSeed ->
+                            val keepCompetitiveContext = newSeed == currentGame.seed
                             viewModel.launchGame(
                                 gameId = currentGame.gameId,
                                 level = currentGame.level,
                                 zenMode = currentGame.zenMode,
                                 customSeed = newSeed,
-                                duelChallenge = currentGame.duelChallenge,
+                                duelChallenge = if (keepCompetitiveContext) currentGame.duelChallenge else null,
                                 dailyCircuitStage = currentGame.dailyCircuitStage,
                                 dailyCircuitTotalStages = currentGame.dailyCircuitTotalStages,
-                                tournamentSpec = currentGame.tournamentSpec,
+                                tournamentSpec = if (keepCompetitiveContext) currentGame.tournamentSpec else null,
                                 isMicroSpark = currentGame.isMicroSpark,
                                 isPracticeMode = currentGame.isPracticeMode,
                                 customCircuitLabel = currentGame.customCircuitLabel,
@@ -841,6 +817,10 @@ private fun AuthenticatedAllenaMenteShell(
                     }
 
                     is UiState.Success -> {
+                        val loadedProfile = (profileUi as UiState.Success).data
+                        if (loadedProfile == null) {
+                            ExpressiveLoading(label = stringResource(R.string.loading_profile))
+                        } else {
                         AnimatedContent(
                             targetState = selectedTab,
                             transitionSpec = {
@@ -905,6 +885,7 @@ private fun AuthenticatedAllenaMenteShell(
                                         programProgress = GuidedProgramStore.selectProgram(context, chosen)
                                         if (chosen.preferZen && !profile.zenFlowMode) {
                                             viewModel.updatePreferences(zenFlowMode = true)
+                                            viewModel.showMessage("Modalità senza timer attivata per il percorso \"${chosen.titleIt}\".")
                                         }
                                     },
                                     onLaunchProgramDay = { progress ->
@@ -980,8 +961,7 @@ private fun AuthenticatedAllenaMenteShell(
                         }
 
                         // First-launch Onboarding, Under-14 & Non-Clinical Terms Consent
-                        val loadedProfile = (profileUi as UiState.Success).data
-                        if (loadedProfile != null && !loadedProfile.termsAccepted) {
+                        if (!loadedProfile.termsAccepted) {
                             OnboardingTermsDialog(
                                 initialName = loadedProfile.displayName,
                                 onOpenLegal = { showPrivacyPolicy = true },
@@ -1003,6 +983,7 @@ private fun AuthenticatedAllenaMenteShell(
                                     viewModel.saveCalibrationScores(l, m, r, e, spd)
                                 }
                             )
+                        }
                         }
                     }
                 }

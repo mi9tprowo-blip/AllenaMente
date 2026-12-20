@@ -862,7 +862,13 @@ private fun MazeMemoryBoard(level: Int, seed: Int, sound: Boolean, night: Boolea
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (revealed) Text("${pathPos + 1}", color = Color.White, fontWeight = FontWeight.Bold)
+                            if (revealed) {
+                                Text(
+                                    "${pathPos + 1}",
+                                    color = com.example.ui.components.onAccent(pillars.memory),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }

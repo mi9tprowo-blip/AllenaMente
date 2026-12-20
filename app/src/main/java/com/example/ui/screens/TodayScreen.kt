@@ -93,8 +93,13 @@ fun TodayScreen(
     onOpenProfile: () -> Unit
 ) {
     val ringsDone = todayStat?.completedRingsCount ?: 0
-    val dateLabel = SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN).format(Date())
-        .replaceFirstChar { it.uppercase() }
+    val dateLabel = androidx.compose.runtime.remember(todayDateKey) {
+        val parsedDate = runCatching {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(todayDateKey)
+        }.getOrNull() ?: Date()
+        SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN).format(parsedDate)
+            .replaceFirstChar { it.uppercase() }
+    }
 
     MainTabScaffold(
         title = "Ciao, ${profile.displayName}",

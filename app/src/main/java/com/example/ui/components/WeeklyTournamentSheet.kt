@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,7 +49,7 @@ import com.example.engine.WeeklyTournamentSpec
 import com.example.ui.theme.LocalPillarColors
 
 /**
- * Idea #4: Weekly Fair-Seed Tournament & Friends/Family Group Challenge Sheet.
+ * Weekly Tournament & Friends/Family Group Challenge Sheet.
  * Everyone solves the exact same Mulberry32 puzzle seed (zero pay-to-win) and can compare
  * transparent score slips with friends or family groups.
  */
@@ -88,12 +89,12 @@ fun WeeklyTournamentSheet(
                 Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = pillars.logic, modifier = Modifier.size(28.dp))
                 Column {
                     Text(
-                        text = "Torneo Fair-Seed • ${spec.weekKey}",
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = "Torneo settimanale · ${spec.weekKey}",
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Stesso identico schema per tutti • Zero pay-to-win",
+                        text = "Stesso schema per tutti · zero acquisti in-app",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -102,9 +103,8 @@ fun WeeklyTournamentSheet(
 
             // Active Challenge Card
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -112,30 +112,30 @@ fun WeeklyTournamentSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "${spec.game.titleIt} • Livello ${spec.level}",
+                        text = "${spec.game.titleIt} · Livello ${spec.level}",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Codice Gruppo: ${spec.groupCode}  •  Seed #${spec.seed}",
+                        text = "Codice gruppo: ${spec.groupCode}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
                     Button(
                         onClick = {
                             onDismiss()
                             onLaunchTournamentGame(spec)
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(ButtonDefaults.MediumContainerHeight)
                             .testTag("tournament_play_button")
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (myBest == null) "Gioca Sfida della Settimana" else "Migliora il tuo record (${myBest.score} pt)")
+                        Text(if (myBest == null) "Gioca la sfida della settimana" else "Migliora il tuo record (${myBest.score} pt)")
                     }
                 }
             }
@@ -143,7 +143,7 @@ fun WeeklyTournamentSheet(
             // Group Friends / Family Code Switcher
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Gruppo Amici / Famiglia", style = MaterialTheme.typography.titleMedium)
+                Text("Gruppo amici o famiglia", style = MaterialTheme.typography.titleMedium)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -164,11 +164,12 @@ fun WeeklyTournamentSheet(
                         WeeklyTournamentEngine.setCustomGroupCode(context, groupCodeInput)
                         activeGroupCode = WeeklyTournamentEngine.getCustomGroupCode(context)
                         importFeedback = if (activeGroupCode.isBlank()) {
-                            "Torneo Globale Fair-Seed attivo."
+                            "Torneo aperto a tutti attivo."
                         } else {
-                            "Gruppo privato \"$activeGroupCode\" attivato!"
+                            "Gruppo privato \"$activeGroupCode\" attivo."
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.height(54.dp)
                 ) {
                     Text("Applica")
@@ -183,17 +184,17 @@ fun WeeklyTournamentSheet(
                     val rt = myBest?.reactionMs ?: 800
                     val slip = WeeklyTournamentEngine.buildScoreSlip(spec, profile.displayName, score, acc, rt)
                     val link = DuelLinkCodec.buildDuelUri(spec.game.id, spec.level, spec.seed, profile.displayName, score, rt, acc)
-                    val text = "Torneo Fair-Seed AllenaMente (${spec.weekKey})!\n" +
-                        "Gioco: ${spec.game.titleIt} Lv.${spec.level} • Codice Gruppo: ${spec.groupCode}\n" +
-                        (if (myBest != null) "Il mio punteggio: $score pt ($acc% • ${rt}ms)\nIncolla questa riga nel Torneo:\n$slip\n" else "") +
+                    val text = "Torneo settimanale AllenaMente (${spec.weekKey})!\n" +
+                        "Gioco: ${spec.game.titleIt} Lv.${spec.level} · Codice gruppo: ${spec.groupCode}\n" +
+                        (if (myBest != null) "Il mio punteggio: $score pt ($acc% · ${rt} ms)\nIncolla questa riga nel Torneo:\n$slip\n" else "") +
                         "Apri sfida: $link"
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
-                    context.startActivity(Intent.createChooser(send, "Condividi Torneo Fair-Seed"))
+                    context.startActivity(Intent.createChooser(send, "Condividi torneo settimanale"))
                 },
-                shape = RoundedCornerShape(14.dp),
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -201,14 +202,14 @@ fun WeeklyTournamentSheet(
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Invita Amici / Condividi Risultato")
+                Text("Invita amici o condividi risultato")
             }
 
             HorizontalDivider()
 
             // Transparent Local/Group Leaderboard
             Text(
-                text = "Classifica Trasparente (${entries.size})",
+                text = "Classifica (${entries.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -222,7 +223,7 @@ fun WeeklyTournamentSheet(
                 entries.forEachIndexed { idx, e ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (e.isCurrentUser) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        color = if (e.isCurrentUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -238,7 +239,7 @@ fun WeeklyTournamentSheet(
                                 fontWeight = if (e.isCurrentUser) FontWeight.Bold else FontWeight.Medium
                             )
                             Text(
-                                text = "${e.score} pt • ${e.accuracy}%",
+                                text = "${e.score} pt · ${e.accuracy}%",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -265,7 +266,7 @@ fun WeeklyTournamentSheet(
                         if (parsed != null) {
                             entries = WeeklyTournamentEngine.upsertEntry(context, spec, parsed)
                             slipInput = ""
-                            importFeedback = "Aggiunto ${parsed.playerName} (${parsed.score} pt) alla classifica!"
+                            importFeedback = "Aggiunto ${parsed.playerName} (${parsed.score} pt) alla classifica."
                         } else {
                             importFeedback = "Codice non valido per la settimana ${spec.weekKey}."
                         }
@@ -276,9 +277,9 @@ fun WeeklyTournamentSheet(
                 }
             }
 
-            if (importFeedback != null) {
+            importFeedback?.let { feedback ->
                 Text(
-                    text = importFeedback!!,
+                    text = feedback,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )

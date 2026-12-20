@@ -27,7 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,17 +71,16 @@ fun WeeklyGoalBarCard(
     val ratio = (progress.activeDaysThisWeek.toFloat() / progress.targetDays.coerceAtLeast(1)).coerceIn(0f, 1f)
 
     Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = style.border(if (progress.goalReached) pillars.success.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
-        ),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = style.border(if (progress.goalReached) pillars.success.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("weekly_goal_card")
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -88,7 +89,7 @@ fun WeeklyGoalBarCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = if (progress.goalReached) Icons.Rounded.EmojiEvents else Icons.Rounded.Flag,
@@ -97,14 +98,13 @@ fun WeeklyGoalBarCard(
                     )
                     Column {
                         Text(
-                            text = "Obiettivo Settimanale",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
+                            text = "Obiettivo settimanale",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (progress.goalReached) {
-                                "Traguardo raggiunto! (${progress.activeDaysThisWeek}/${progress.targetDays} giorni)"
+                                "Traguardo raggiunto (${progress.activeDaysThisWeek}/${progress.targetDays} giorni)"
                             } else {
                                 "${progress.activeDaysThisWeek} su ${progress.targetDays} giorni attivi questa settimana"
                             },
@@ -115,16 +115,13 @@ fun WeeklyGoalBarCard(
                 }
             }
 
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { ratio },
                 color = if (progress.goalReached) pillars.success else MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                modifier = Modifier.fillMaxWidth()
             )
 
-            // Mon..Sun dots
+            // Mon..Sun dots (label appears once below each circle for clarity and accessibility)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -132,36 +129,34 @@ fun WeeklyGoalBarCard(
                 progress.weekDayLabelsDone.forEach { (label, done) ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = if (done) "$label completato" else "$label non completato"
+                        }
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (done) pillars.success else MaterialTheme.colorScheme.surfaceVariant
+                                    if (done) pillars.success else MaterialTheme.colorScheme.surfaceContainerHighest
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (done) {
                                 Icon(
                                     Icons.Rounded.Check,
-                                    contentDescription = "$label completato",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    contentDescription = null,
+                                    tint = onAccent(pillars.success),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (done) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -203,15 +198,15 @@ fun MonthlyHabitCalendarCard(
     val headers = listOf("L", "M", "M", "G", "V", "S", "D")
 
     Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = style.border(MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("monthly_habit_calendar_card")
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -226,13 +221,12 @@ fun MonthlyHabitCalendarCard(
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column {
                         Text(
-                            text = "Calendario Costanza • ${calendar.monthTitleIt}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
+                            text = "Calendario costanza · ${calendar.monthTitleIt}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${calendar.activeDaysCount} giorni attivi • ${calendar.perfectDaysCount} giorni 4/4 anelli",
+                            text = "${calendar.activeDaysCount} giorni attivi · ${calendar.perfectDaysCount} giorni 4/4",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -263,12 +257,14 @@ fun MonthlyHabitCalendarCard(
                             } else {
                                 val bg = when (cell.status) {
                                     CalendarDayStatus.PERFECT -> pillars.success
-                                    CalendarDayStatus.ACTIVE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                                    CalendarDayStatus.FREEZE -> pillars.streakIce.copy(alpha = 0.78f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    CalendarDayStatus.ACTIVE -> MaterialTheme.colorScheme.primary
+                                    CalendarDayStatus.FREEZE -> pillars.streakIce
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
                                 }
                                 val fg = when (cell.status) {
-                                    CalendarDayStatus.PERFECT, CalendarDayStatus.ACTIVE, CalendarDayStatus.FREEZE -> Color.White
+                                    CalendarDayStatus.PERFECT -> onAccent(pillars.success)
+                                    CalendarDayStatus.ACTIVE -> MaterialTheme.colorScheme.onPrimary
+                                    CalendarDayStatus.FREEZE -> onAccent(pillars.streakIce)
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                                 Box(

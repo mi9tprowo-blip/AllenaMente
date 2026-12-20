@@ -75,22 +75,17 @@ import com.example.ui.components.AmbientAuraBackdrop
 import com.example.ui.components.ShimmerPrimaryButton
 import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LocalStyleTokens
 import com.example.ui.theme.LocalThemeManager
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 
 @Composable
@@ -106,6 +101,7 @@ fun AuthScreen(
     val style = LocalStyleTokens.current
     val adaptive = LocalAdaptiveLayout.current
     val themeManager = LocalThemeManager.current
+    val reduceMotion = LocalReduceMotion.current
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -155,7 +151,7 @@ fun AuthScreen(
         }
 
         val floatTransition = rememberInfiniteTransition(label = "emblem_float")
-        val floatOffsetY by floatTransition.animateFloat(
+        val animatedFloatY by floatTransition.animateFloat(
             initialValue = -4f,
             targetValue = 4f,
             animationSpec = infiniteRepeatable(
@@ -164,18 +160,19 @@ fun AuthScreen(
             ),
             label = "emblem_y"
         )
+        val floatOffsetY = if (reduceMotion) 0f else animatedFloatY
 
         val brandColumn: @Composable (Modifier) -> Unit = { colMod ->
             Column(
                 modifier = colMod,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // Floating Emblem with soft luminous shadow
+            // Floating Emblem styled with the active theme tokens
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = Color(0xFF0F172A),
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.5.dp, Color(0xFF2DD4BF).copy(alpha = 0.45f)),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .size(86.dp)
                     .graphicsLayer { translationY = floatOffsetY }
@@ -184,7 +181,7 @@ fun AuthScreen(
                     Icon(
                         imageVector = Icons.Rounded.Psychology,
                         contentDescription = "Emblema AllenaMente",
-                        tint = Color(0xFF2DD4BF),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(46.dp)
                     )
                 }
@@ -265,18 +262,18 @@ fun AuthScreen(
                 modifier = colMod,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            if (errorMessage != null) {
+            errorMessage?.let { msg ->
                 Surface(
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 14.dp)
                 ) {
                     Text(
-                        text = errorMessage!!,
+                        text = msg,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -361,7 +358,7 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = { showProvisionalPanel = true },
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(16.dp),
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -380,8 +377,8 @@ fun AuthScreen(
                 }
             } else {
                 Card(
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -414,7 +411,7 @@ fun AuthScreen(
                         )
                         Button(
                             onClick = onProvisionalAccess,
-                            shape = RoundedCornerShape(14.dp),
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)

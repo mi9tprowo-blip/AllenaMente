@@ -62,7 +62,6 @@ data class GameDefinition(
     val shortDescIt: String,
     val microTutorialIt: String,
     val neuroTag: String,
-    val bonusPremium: Boolean = false,
     val supportsZenMode: Boolean = false
 )
 
@@ -183,20 +182,18 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         id = "neural-circuit",
         titleIt = "Circuito Sinaptico",
         pillar = CognitivePillar.LOGIC,
-        shortDescIt = "Ruota i nodi 90° e instrada l'impulso BFS",
+        shortDescIt = "Ruota i nodi di 90° e accendi tutti i recettori",
         microTutorialIt = "Tocca le celle per ruotare i conduttori di 90° e accendere tutti i recettori dalla sorgente.",
         neuroTag = "Pianificazione Esecutiva • DLPFC",
-        bonusPremium = true,
         supportsZenMode = true
     ),
     GameDefinition(
         id = "perspective-compass",
         titleIt = "Bussola Empatica",
         pillar = CognitivePillar.EMPATHY,
-        shortDescIt = "Director Task con pannelli opachi",
-        microTutorialIt = "Mettiti nei panni del Direttore orientato (N/E/S/O): ignora le celle coperte dallo schermo opaco.",
+        shortDescIt = "Scegli cosa vede l'altro dal suo punto di vista",
+        microTutorialIt = "Mettiti nei panni di chi osserva dalla freccia (N/E/S/O): ignora le celle coperte dallo schermo opaco.",
         neuroTag = "Perspective-Taking • Giunzione TPJ",
-        bonusPremium = true,
         supportsZenMode = true
     ),
     GameDefinition(
@@ -206,7 +203,6 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         shortDescIt = "Scenari reali: negoziazione, sottotesto e ascolto attivo",
         microTutorialIt = "Leggi una situazione di vita reale e scegli la risposta più empatica ed efficace. Dopo ogni scelta scoprirai la chiave relazionale.",
         neuroTag = "Intelligenza Sociale • TPJ & mPFC",
-        bonusPremium = true,
         supportsZenMode = true
     ),
     GameDefinition(
@@ -216,7 +212,6 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         shortDescIt = "Catene mentali, sconti e stime rapide da vita reale",
         microTutorialIt = "Risolvi mentalmente catene aritmetiche, percentuali di sconto e confronti numerici rapidi.",
         neuroTag = "Fluenza Numerica • Solco Intraparietale",
-        bonusPremium = true,
         supportsZenMode = true
     ),
     GameDefinition(
@@ -226,7 +221,6 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         shortDescIt = "Sinonimi precisi, parole intruse e analogie verbali",
         microTutorialIt = "Scegli il sinonimo esatto, scova la parola intrusa o completa l'analogia con spiegazione immediata.",
         neuroTag = "Agilità Verbale • Area di Wernicke",
-        bonusPremium = true,
         supportsZenMode = true
     )
 )

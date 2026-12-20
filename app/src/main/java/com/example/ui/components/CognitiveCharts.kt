@@ -16,10 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DailyStat
 import com.example.ui.theme.LocalPillarColors
+import com.example.ui.theme.LocalReduceMotion
 
 @Composable
 fun CognitiveRadarChart(
@@ -40,14 +41,15 @@ fun CognitiveRadarChart(
     modifier: Modifier = Modifier
 ) {
     val pillars = LocalPillarColors.current
+    val reduceMotion = LocalReduceMotion.current
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val primaryFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
     val primaryStroke = MaterialTheme.colorScheme.primary
 
-    val animLogic by animateFloatAsState(logicScore / 100f, tween(650), label = "logic")
-    val animMemory by animateFloatAsState(memoryScore / 100f, tween(650), label = "memory")
-    val animReflex by animateFloatAsState(reflexScore / 100f, tween(650), label = "reflex")
-    val animEmpathy by animateFloatAsState(empathyScore / 100f, tween(650), label = "empathy")
+    val animLogic by animateFloatAsState(logicScore / 100f, tween(if (reduceMotion) 0 else 650), label = "logic")
+    val animMemory by animateFloatAsState(memoryScore / 100f, tween(if (reduceMotion) 0 else 650), label = "memory")
+    val animReflex by animateFloatAsState(reflexScore / 100f, tween(if (reduceMotion) 0 else 650), label = "reflex")
+    val animEmpathy by animateFloatAsState(empathyScore / 100f, tween(if (reduceMotion) 0 else 650), label = "empathy")
 
     Column(
         modifier = modifier
@@ -150,10 +152,11 @@ fun PerformanceTimelineChart(
     dailyStats: List<DailyStat>,
     modifier: Modifier = Modifier
 ) {
-    val ordered = dailyStats.sortedBy { it.dateKey }.takeLast(10)
+    val ordered = remember(dailyStats) { dailyStats.sortedBy { it.dateKey }.takeLast(10) }
     val lineColor = MaterialTheme.colorScheme.primary
     val fillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val dotOutlineColor = MaterialTheme.colorScheme.surface
 
     if (ordered.isEmpty()) {
         Column(
@@ -171,7 +174,7 @@ fun PerformanceTimelineChart(
         return
     }
 
-    val avgTimelineAccuracy = ordered.map { it.avgAccuracy }.average().toInt()
+    val avgTimelineAccuracy = remember(ordered) { ordered.map { it.avgAccuracy }.average().toInt() }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -223,7 +226,7 @@ fun PerformanceTimelineChart(
             }
 
             pts.forEach { pt ->
-                drawCircle(Color.White, radius = 5.5.dp.toPx(), center = pt)
+                drawCircle(dotOutlineColor, radius = 5.5.dp.toPx(), center = pt)
                 drawCircle(lineColor, radius = 4.dp.toPx(), center = pt)
             }
         }

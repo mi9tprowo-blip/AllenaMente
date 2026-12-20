@@ -15,8 +15,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private const val COACH_TAG = "AiCoachService"
@@ -71,7 +69,7 @@ class AiCoachService {
             }
         }
 
-        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val todayKey = com.example.engine.ProgressionCalculator.dateKey()
         val balanceInsight = CognitiveBalanceEngine.evaluate(profile, recentSessions, null, todayKey)
 
         val recentSummary = if (recentSessions.isEmpty()) {

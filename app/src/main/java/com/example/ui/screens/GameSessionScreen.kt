@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import com.example.ui.components.pillarShape
@@ -24,11 +25,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,14 +41,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.MaterialShapes
-import com.example.ui.components.MorphPop
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -57,11 +54,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,12 +74,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material3.FilterChip
-import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.SessionResult
 import com.example.data.model.UserProfile
@@ -89,23 +87,26 @@ import com.example.engine.AchievementBadge
 import com.example.engine.DuelLinkCodec
 import com.example.engine.FocusSoundscape
 import com.example.engine.FocusSoundscapeEngine
+import com.example.engine.HapticsHelper
 import com.example.engine.SoundSynthEngine
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.ui.components.AmbientAuraBackdrop
 import com.example.ui.components.AnimatedCounterText
 import com.example.ui.components.CelebrationParticlesCanvas
+import com.example.ui.components.MorphPop
 import com.example.ui.components.NewlyUnlockedBadgesBanner
-import com.example.ui.components.ShimmerPrimaryButton
 import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import com.example.viewmodel.ActiveGameLaunch
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class GamePhase {
+    TUTORIAL,
+    COUNTDOWN,
+    PLAYING,
+    RESULT
+}
+
 @Composable
 fun GameSessionScreen(
     launch: ActiveGameLaunch,
@@ -119,23 +120,42 @@ fun GameSessionScreen(
     onReplayWithSeed: (newSeed: Int) -> Unit,
     onExit: () -> Unit
 ) {
-
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val game = remember(launch.gameId) { gameById(launch.gameId) }
     val pillars = LocalPillarColors.current
     val style = LocalStyleTokens.current
     val adaptive = LocalAdaptiveLayout.current
     val nightCalm = style.nightCalmAudio
     val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
+    val isCompetitiveMatch = launch.duelChallenge != null || launch.tournamentSpec != null
 
-    var phase by remember(launch) { mutableStateOf("tutorial") } // tutorial -> countdown -> playing -> result
+    var phase by remember(launch) { mutableStateOf(GamePhase.TUTORIAL) }
     var countdown by remember(launch) { mutableIntStateOf(3) }
+    var isPaused by remember(launch) { mutableStateOf(false) }
+    var pausedAtMs by remember(launch) { mutableLongStateOf(0L) }
+    var accumulatedPausedMs by remember(launch) { mutableLongStateOf(0L) }
+
     // Leaving a game in progress throws the attempt away: ask first (back gesture or top-bar arrow).
     var showExitConfirm by remember(launch) { mutableStateOf(false) }
     val requestExit: () -> Unit = {
-        if (phase == "playing" || phase == "countdown") showExitConfirm = true else onExit()
+        if (phase == GamePhase.PLAYING || phase == GamePhase.COUNTDOWN) showExitConfirm = true else onExit()
     }
     BackHandler { requestExit() }
+
+    // Auto-pause when the app moves to the background during active play so timers and audio halt cleanly.
+    DisposableEffect(lifecycleOwner, phase) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && phase == GamePhase.PLAYING && !isPaused) {
+                isPaused = true
+                pausedAtMs = System.currentTimeMillis()
+                FocusSoundscapeEngine.stop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     if (showExitConfirm) {
         AlertDialog(
             onDismissRequest = { showExitConfirm = false },
@@ -148,17 +168,18 @@ fun GameSessionScreen(
                 }
             },
             dismissButton = {
-                Button(onClick = { showExitConfirm = false }) {
+                Button(onClick = { showExitConfirm = false }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.game_exit_cancel))
                 }
             }
         )
     }
+
     var playStartMs by remember(launch) { mutableLongStateOf(System.currentTimeMillis()) }
     var celebrationTick by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(phase, selectedSoundscape, profile.soundEnabled, nightCalm) {
-        if (phase == "playing" && profile.soundEnabled && selectedSoundscape != FocusSoundscape.OFF) {
+    DisposableEffect(phase, isPaused, selectedSoundscape, profile.soundEnabled, nightCalm) {
+        if (phase == GamePhase.PLAYING && !isPaused && profile.soundEnabled && selectedSoundscape != FocusSoundscape.OFF) {
             FocusSoundscapeEngine.start(selectedSoundscape, true, nightCalm)
         } else {
             FocusSoundscapeEngine.stop()
@@ -169,21 +190,30 @@ fun GameSessionScreen(
     }
 
     LaunchedEffect(phase) {
-        if (phase == "countdown") {
+        if (phase == GamePhase.COUNTDOWN) {
             for (n in 3 downTo 1) {
                 countdown = n
                 SoundSynthEngine.playTap(profile.soundEnabled, nightCalm)
+                HapticsHelper.playTap()
                 delay(650)
             }
             playStartMs = System.currentTimeMillis()
-            phase = "playing"
+            accumulatedPausedMs = 0L
+            isPaused = false
+            phase = GamePhase.PLAYING
         }
     }
 
     LaunchedEffect(sessionResult) {
         if (sessionResult != null) {
-            phase = "result"
+            isPaused = false
+            phase = GamePhase.RESULT
             celebrationTick += 1
+            if (launch.isPracticeMode) {
+                HapticsHelper.playCorrect()
+            } else {
+                HapticsHelper.playCelebration()
+            }
             SoundSynthEngine.playMascotSignature(profile.mascotEnum(), profile.soundEnabled, nightCalm)
         }
     }
@@ -241,23 +271,41 @@ fun GameSessionScreen(
 
                 if (launch.isPracticeMode) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Text(
                             text = "Pratica",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                } else if (phase == GamePhase.PLAYING) {
+                    IconButton(
+                        onClick = {
+                            if (!isPaused) {
+                                isPaused = true
+                                pausedAtMs = System.currentTimeMillis()
+                            } else {
+                                accumulatedPausedMs += (System.currentTimeMillis() - pausedAtMs).coerceAtLeast(0L)
+                                isPaused = false
+                            }
+                        },
+                        modifier = Modifier.size(48.dp).testTag("game_pause_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = if (isPaused) "Riprendi partita" else "Metti in pausa"
                         )
                     }
                 } else if (launch.zenMode) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -282,9 +330,9 @@ fun GameSessionScreen(
                 label = "game_session_phase_transition"
             ) { activePhase ->
             when (activePhase) {
-                "tutorial" -> {
-                    // Intro: pillar shape, rule, one action. The focus-soundscape picker that used
-                    // to sit here now lives in Profilo > Suoni e vibrazione.
+                GamePhase.TUTORIAL -> {
+                    // Intro: pillar shape, rule, one action. The focus-soundscape picker lives in
+                    // Profilo > Suoni e vibrazione.
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -323,6 +371,7 @@ fun GameSessionScreen(
                         val modeNote = when {
                             launch.isPracticeMode -> "Prova libera: il punteggio non viene salvato."
                             launch.zenMode -> "Senza timer: prenditi il tempo che ti serve."
+                            isCompetitiveMatch -> "Sfida equa: tutti giocano lo stesso schema."
                             else -> null
                         }
                         if (modeNote != null) {
@@ -340,9 +389,11 @@ fun GameSessionScreen(
                             onClick = {
                                 if (launch.zenMode || launch.isPracticeMode) {
                                     playStartMs = System.currentTimeMillis()
-                                    phase = "playing"
+                                    accumulatedPausedMs = 0L
+                                    isPaused = false
+                                    phase = GamePhase.PLAYING
                                 } else {
-                                    phase = "countdown"
+                                    phase = GamePhase.COUNTDOWN
                                 }
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -359,8 +410,7 @@ fun GameSessionScreen(
                     }
                 }
 
-                "countdown" -> {
-                    val primaryAccent = MaterialTheme.colorScheme.primary
+                GamePhase.COUNTDOWN -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -390,34 +440,98 @@ fun GameSessionScreen(
                     }
                 }
 
-                "playing" -> {
-                    GameBoardDispatcher(
-                        gameId = launch.gameId,
-                        level = launch.level,
-                        seed = launch.seed,
-                        zenMode = launch.zenMode,
-                        soundEnabled = profile.soundEnabled,
-                        nightCalm = nightCalm,
-                        onCompleted = { score, accuracy, avgRt ->
-                            val durationSec = ((System.currentTimeMillis() - playStartMs) / 1000L).toInt().coerceIn(1, 3600)
-                            onCompleteGame(
-                                SessionResult(
-                                    gameId = launch.gameId,
-                                    pillar = game.pillar,
-                                    level = launch.level,
-                                    score = score.coerceIn(0, 10000),
-                                    accuracyPercent = accuracy.coerceIn(0, 100),
-                                    avgReactionMs = avgRt.coerceIn(100, 60000),
-                                    durationSec = durationSec,
-                                    zenModeUsed = launch.zenMode,
-                                    duelSeed = launch.seed
+                GamePhase.PLAYING -> {
+                    if (isPaused) {
+                        Card(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 36.dp)
+                                .testTag("game_pause_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(72.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.Pause,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Partita in pausa",
+                                    style = MaterialTheme.typography.headlineSmallEmphasized
                                 )
-                            )
+                                Text(
+                                    text = "Prenditi il tuo tempo. Quando sei pronto, riprendi da dove hai lasciato.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = {
+                                        accumulatedPausedMs += (System.currentTimeMillis() - pausedAtMs).coerceAtLeast(0L)
+                                        isPaused = false
+                                        HapticsHelper.playTap()
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(ButtonDefaults.MediumContainerHeight)
+                                        .testTag("game_resume_button")
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Riprendi")
+                                }
+                                TextButton(onClick = { showExitConfirm = true }) {
+                                    Text("Esci dalla partita")
+                                }
+                            }
                         }
-                    )
+                    } else {
+                        GameBoardDispatcher(
+                            gameId = launch.gameId,
+                            level = launch.level,
+                            seed = launch.seed,
+                            zenMode = launch.zenMode,
+                            soundEnabled = profile.soundEnabled,
+                            nightCalm = nightCalm,
+                            onCompleted = { score, accuracy, avgRt ->
+                                val elapsedMs = (System.currentTimeMillis() - playStartMs - accumulatedPausedMs)
+                                    .coerceAtLeast(1000L)
+                                val durationSec = (elapsedMs / 1000L).toInt().coerceIn(1, 3600)
+                                onCompleteGame(
+                                    SessionResult(
+                                        gameId = launch.gameId,
+                                        pillar = game.pillar,
+                                        level = launch.level,
+                                        score = score.coerceIn(0, 10000),
+                                        accuracyPercent = accuracy.coerceIn(0, 100),
+                                        avgReactionMs = avgRt.coerceIn(100, 60000),
+                                        durationSec = durationSec,
+                                        zenModeUsed = launch.zenMode,
+                                        // Only attach duelSeed for real duels or weekly tournaments.
+                                        duelSeed = if (isCompetitiveMatch) launch.seed else null
+                                    )
+                                )
+                            }
+                        )
+                    }
                 }
 
-                "result" -> {
+                GamePhase.RESULT -> {
                     val res = sessionResult
                     if (res != null) {
                         val isNewPersonalBest = !launch.isPracticeMode &&
@@ -430,12 +544,9 @@ fun GameSessionScreen(
                         }
 
                         Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(
-                                1.5.dp,
-                                if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            ),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = if (isNewPersonalBest) BorderStroke(1.5.dp, pillars.logic) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("session_result_card")
@@ -461,55 +572,55 @@ fun GameSessionScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (launch.isPracticeMode) "Prova Completata!" else "Sessione Completata!",
-                                    style = MaterialTheme.typography.headlineMedium
+                                    text = if (launch.isPracticeMode) "Prova completata" else "Sessione completata",
+                                    style = MaterialTheme.typography.headlineMediumEmphasized
                                 )
 
                                 if (launch.isPracticeMode) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         color = MaterialTheme.colorScheme.tertiaryContainer
                                     ) {
                                         Text(
-                                            text = "Modalità Pratica • Nessun impatto sulle statistiche",
+                                            text = "Modalità pratica · nessun impatto sulle statistiche",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                         )
                                     }
                                 }
 
                                 if (isNewPersonalBest) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         color = pillars.logic.copy(alpha = 0.18f),
                                         modifier = Modifier.testTag("new_personal_record_badge")
                                     ) {
                                         Text(
-                                            text = "Nuovo Record Personale! (prec. ${launch.previousBestScore} pt)",
+                                            text = "Nuovo record personale (prec. ${launch.previousBestScore} pt)",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = pillars.logic,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                         )
                                     }
                                 }
 
                                 if (res.unlockedNextLevel) {
-                                    Surface(shape = RoundedCornerShape(10.dp), color = pillars.success.copy(alpha = 0.18f)) {
+                                    Surface(shape = CircleShape, color = pillars.success.copy(alpha = 0.18f)) {
                                         Text(
-                                            text = "Livello ${res.level + 1} sbloccato!",
+                                            text = "Livello ${res.level + 1} sbloccato",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = pillars.success,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                         )
                                     }
                                 }
 
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AnimatedResultStatPill("Punteggio", res.score, " pt", Modifier.weight(1f))
-                                    AnimatedResultStatPill("Accuratezza", res.accuracyPercent, "%", Modifier.weight(1f))
-                                    AnimatedResultStatPill("Reazione", res.avgReactionMs, "ms", Modifier.weight(1f))
+                                    AnimatedResultStatPill("Precisione", res.accuracyPercent, "%", Modifier.weight(1f))
+                                    AnimatedResultStatPill("Reazione", res.avgReactionMs, " ms", Modifier.weight(1f))
                                 }
 
                                 if (newlyUnlockedBadges.isNotEmpty() && !launch.isPracticeMode) {
@@ -521,13 +632,13 @@ fun GameSessionScreen(
 
                                 if (deltaVsAvgPct != null) {
                                     val deltaText = when {
-                                        deltaVsAvgPct > 0 -> "+$deltaVsAvgPct% rispetto alla tua media su questo gioco (${launch.previousAvgScore} pt)"
-                                        deltaVsAvgPct < 0 -> "$deltaVsAvgPct% rispetto alla tua media (${launch.previousAvgScore} pt) — ottimo allenamento!"
-                                        else -> "Perfettamente in linea con la tua media (${launch.previousAvgScore} pt)"
+                                        deltaVsAvgPct > 0 -> "+$deltaVsAvgPct% rispetto alla tua media (${launch.previousAvgScore} pt)"
+                                        deltaVsAvgPct < 0 -> "$deltaVsAvgPct% rispetto alla tua media (${launch.previousAvgScore} pt) · ottimo allenamento"
+                                        else -> "In linea con la tua media (${launch.previousAvgScore} pt)"
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("session_delta_avg_pill")
@@ -542,35 +653,59 @@ fun GameSessionScreen(
                                     }
                                 }
 
-                                // 1v1 Duel Split Comparison (Tu vs Amico)
+                                // 1v1 Duel Comparison (supports both scored and open challenges)
                                 val duel = launch.duelChallenge
                                 if (duel != null) {
-                                    val deltaMs = res.avgReactionMs - duel.challengerReactionMs
-                                    val userWon = res.score >= duel.challengerScore
+                                    val isOpenChallenge = duel.challengerScore <= 0
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                        modifier = Modifier.fillMaxWidth()
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.fillMaxWidth().testTag("duel_result_summary")
                                     ) {
-                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
-                                                text = if (userWon) "Hai vinto il Duello vs ${duel.challengerName}!" else "Duello vs ${duel.challengerName}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Punteggio: Tu ${res.score} pt vs ${duel.challengerScore} pt",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            Text(
-                                                text = "Accuratezza: Tu ${res.accuracyPercent}% vs ${duel.challengerAccuracy}%",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            Text(
-                                                text = "Delta Reazione: ${if (deltaMs <= 0) "${deltaMs}ms (più veloce!)" else "+${deltaMs}ms"}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (isOpenChallenge) {
+                                                Text(
+                                                    text = "Sfida aperta con ${duel.challengerName}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Il tuo punteggio è ${res.score} pt (${res.accuracyPercent}% · ${res.avgReactionMs} ms). Condividilo per far vedere chi ha vinto.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            } else {
+                                                val deltaMs = res.avgReactionMs - duel.challengerReactionMs
+                                                val userWon = res.score > duel.challengerScore
+                                                val isTie = res.score == duel.challengerScore
+                                                Text(
+                                                    text = when {
+                                                        userWon -> "Hai superato ${duel.challengerName}"
+                                                        isTie -> "Pareggio con ${duel.challengerName}"
+                                                        else -> "Duello con ${duel.challengerName}"
+                                                    },
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Punteggio: Tu ${res.score} pt vs ${duel.challengerScore} pt",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                                Text(
+                                                    text = "Precisione: Tu ${res.accuracyPercent}% vs ${duel.challengerAccuracy}%",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                                Text(
+                                                    text = "Reazione: ${if (deltaMs <= 0) "${deltaMs} ms (più veloce)" else "+${deltaMs} ms"}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -578,52 +713,59 @@ fun GameSessionScreen(
                                 if (launch.isPracticeMode) {
                                     Button(
                                         onClick = onStartOfficialAfterPractice,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shapes = ButtonDefaults.shapes(),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(52.dp)
+                                            .height(ButtonDefaults.MediumContainerHeight)
                                             .testTag("start_official_after_practice_button")
                                     ) {
-                                        Text("Pronto! Inizia Partita Ufficiale")
+                                        Text("Inizia partita ufficiale", style = MaterialTheme.typography.titleMedium)
                                     }
                                     OutlinedButton(
                                         onClick = onExit,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shapes = ButtonDefaults.shapes(),
                                         modifier = Modifier.fillMaxWidth().height(48.dp)
                                     ) {
-                                        Text("Torna alla Palestra")
+                                        Text("Torna ad Allenati")
                                     }
                                 } else {
                                     if (launch.dailyCircuitStage != null && launch.dailyCircuitStage + 1 < launch.dailyCircuitTotalStages) {
                                         Button(
                                             onClick = onAdvanceCircuit,
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                                            shapes = ButtonDefaults.shapes(),
+                                            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
                                         ) {
-                                            val nextLabel = launch.customCircuitLabel ?: "Prossimo Pilastro"
-                                            Text("$nextLabel (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})")
+                                            val nextLabel = launch.customCircuitLabel ?: "Prossimo pilastro"
+                                            Text(
+                                                "$nextLabel (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})",
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
                                         }
                                     } else {
                                         Button(
                                             onClick = onExit,
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                                            shapes = ButtonDefaults.shapes(),
+                                            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
                                         ) {
-                                            Text("Torna alla Dashboard")
+                                            Text("Torna a Oggi", style = MaterialTheme.typography.titleMedium)
                                         }
                                     }
 
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         OutlinedButton(
-                                            onClick = { onReplayWithSeed(launch.seed + 101) },
-                                            shape = RoundedCornerShape(14.dp),
+                                            // Competitive matches (tournament/duel) keep their exact fair seed on replay.
+                                            onClick = { onReplayWithSeed(if (isCompetitiveMatch) launch.seed else launch.seed + 101) },
+                                            shapes = ButtonDefaults.shapes(),
                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier.weight(1f).height(48.dp)
                                         ) {
                                             Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            // "Nuovo Schema" wrapped onto two clipped lines on phones.
-                                            Text("Rigioca", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                if (isCompetitiveMatch) "Riprova" else "Rigioca",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -642,7 +784,7 @@ fun GameSessionScreen(
                                                 }
                                                 context.startActivity(Intent.createChooser(send, "Sfida 1v1 AllenaMente"))
                                             },
-                                            shape = RoundedCornerShape(14.dp),
+                                            shapes = ButtonDefaults.shapes(),
                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier.weight(1f).height(48.dp)
                                         ) {
@@ -674,13 +816,12 @@ private fun AnimatedResultStatPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AnimatedCounterText(
