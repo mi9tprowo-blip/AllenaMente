@@ -215,6 +215,32 @@ class AllenaMenteViewModel(
     private val _energyCheckIn = MutableStateFlow(EnergyCheckIn.suggestedForHour())
     val energyCheckIn: StateFlow<EnergyCheckIn> = _energyCheckIn.asStateFlow()
 
+    private val _pendingLocalImport = MutableStateFlow(
+        if (!useLocalOnly) localStore?.load()?.takeIf { it.hasProgress() } else null
+    )
+    val pendingLocalImport: StateFlow<LocalProgressStore.Snapshot?> = _pendingLocalImport.asStateFlow()
+
+    fun confirmLocalImport() {
+        val snapshot = _pendingLocalImport.value ?: return
+        val cloudProfile = (profileState.value as? UiState.Success)?.data ?: return
+        if (useLocalOnly) return
+        viewModelScope.launch {
+            val res = repository!!.importLocalProgress(currentUserId, cloudProfile, snapshot)
+            res.onSuccess { count ->
+                localStore?.clear()
+                _pendingLocalImport.value = null
+                _snackbarMessage.value = "Importazione completata ($count elementi uniti)."
+            }.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Impossibile importare i progressi locali."
+            }
+        }
+    }
+
+    fun dismissLocalImport() {
+        localStore?.clear()
+        _pendingLocalImport.value = null
+    }
+
     fun selectEnergyCheckIn(checkIn: EnergyCheckIn) {
         _energyCheckIn.value = checkIn
         analytics.logPreferenceChanged("energy_checkin", checkIn.name)

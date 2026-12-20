@@ -536,6 +536,144 @@ class AllenaMenteRepository(
         }
     }
 
+    /**
+     * Merges offline progress saved in [LocalProgressStore] into the signed-in user's Firestore
+     * account using deterministic document IDs (`local_<id>`) so re-running is strictly idempotent.
+     * Returns the count of newly imported sessions, daily stats, and badges.
+     */
+    suspend fun importLocalProgress(
+        userId: String,
+        cloudProfile: UserProfile,
+        snapshot: com.example.data.local.LocalProgressStore.Snapshot
+    ): Result<Int> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "UID mismatch" }
+            val userRef = db.collection("users").document(uid)
+            val existingDailyKeys = runCatching {
+                userRef.collection("dailyStats").get().await().documents.map { it.id }.toSet()
+            }.getOrDefault(emptySet())
+            val existingBadgeIds = runCatching {
+                userRef.collection("badges").get().await().documents.map { it.id }.toSet()
+            }.getOrDefault(emptySet())
+
+            val ops = mutableListOf<(com.google.firebase.firestore.WriteBatch) -> Unit>()
+            var importedCount = 0
+
+            val validIdRegex = Regex("^[a-zA-Z0-9_\\-]+$")
+            for (s in snapshot.sessions.take(200)) {
+                val cleanSuffix = s.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100).ifBlank { continue }
+                val docId = "local_$cleanSuffix".take(128)
+                val dateKey = s.dateKey.takeIf { it.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) } ?: todayDateKey()
+                val pillar = com.example.data.model.CognitivePillar.fromRaw(s.pillar).name
+                val payload = mapOf<String, Any?>(
+                    "userId" to uid,
+                    "gameId" to s.gameId.take(40).ifBlank { "quick-math" },
+                    "pillar" to pillar,
+                    "level" to s.level.coerceIn(1, 100),
+                    "score" to s.score.coerceIn(0, 10000),
+                    "accuracyPercent" to s.accuracyPercent.coerceIn(0, 100),
+                    "avgReactionMs" to s.avgReactionMs.coerceIn(0, 60000),
+                    "durationSec" to s.durationSec.coerceIn(0, 3600),
+                    "zenModeUsed" to s.zenModeUsed,
+                    "duelSeed" to s.duelSeed?.coerceAtLeast(0),
+                    "dateKey" to dateKey,
+                    "createdAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                val ref = userRef.collection("sessions").document(docId)
+                ops.add { batch -> batch.set(ref, payload) }
+                importedCount++
+            }
+
+            for (d in snapshot.dailyStats.take(120)) {
+                if (!d.dateKey.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) continue
+                if (d.dateKey in existingDailyKeys) continue
+                val payload = mapOf<String, Any>(
+                    "userId" to uid,
+                    "dateKey" to d.dateKey,
+                    "sessionsCount" to d.sessionsCount.coerceIn(0, 500),
+                    "totalScore" to d.totalScore.coerceIn(0, 1_000_000),
+                    "logicCompleted" to d.logicCompleted,
+                    "memoryCompleted" to d.memoryCompleted,
+                    "reflexCompleted" to d.reflexCompleted,
+                    "empathyCompleted" to d.empathyCompleted,
+                    "avgAccuracy" to d.avgAccuracy.coerceIn(0, 100),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                val ref = userRef.collection("dailyStats").document(d.dateKey)
+                ops.add { batch -> batch.set(ref, payload) }
+                importedCount++
+            }
+
+            for (b in snapshot.badges) {
+                val bid = b.badgeId.trim()
+                if (bid.length !in 2..40 || !validIdRegex.matches(bid) || bid in existingBadgeIds) continue
+                val payload = mapOf<String, Any>(
+                    "userId" to uid,
+                    "badgeId" to bid,
+                    "titleIt" to b.titleIt.trim().take(60).ifBlank { bid },
+                    "tier" to com.example.data.model.BadgeTier.fromRaw(b.tier).name,
+                    "category" to com.example.data.model.BadgeCategory.fromRaw(b.category).name,
+                    "milestoneValue" to b.milestoneValue.coerceIn(0, 100000),
+                    "unlockedAt" to FieldValue.serverTimestamp()
+                )
+                val ref = userRef.collection("badges").document(bid)
+                ops.add { batch -> batch.set(ref, payload) }
+                importedCount++
+            }
+
+            snapshot.profile?.let { local ->
+                val mergedLevels = cloudProfile.unlockedLevels.toMutableMap()
+                local.unlockedLevels.forEach { (gameId, localLv) ->
+                    val currentLv = mergedLevels[gameId] ?: 1L
+                    mergedLevels[gameId] = maxOf(currentLv, localLv.coerceIn(1L, 100L))
+                }
+                val mergedBest = maxOf(cloudProfile.bestStreak, local.bestStreak).coerceIn(0, 100000)
+                val localDate = local.lastWorkoutDate.orEmpty()
+                val cloudDate = cloudProfile.lastWorkoutDate.orEmpty()
+                val mergedStreak = when {
+                    localDate > cloudDate -> local.currentStreak
+                    localDate == cloudDate -> maxOf(cloudProfile.currentStreak, local.currentStreak)
+                    else -> cloudProfile.currentStreak
+                }.coerceIn(0, mergedBest)
+                val lastWorkout = when {
+                    localDate > cloudDate -> local.lastWorkoutDate
+                    else -> cloudProfile.lastWorkoutDate
+                }
+                val useLocalRatings = !cloudProfile.calibrationCompleted && snapshot.sessions.isNotEmpty()
+                val profileUpdates = mapOf<String, Any?>(
+                    "calibrationCompleted" to (cloudProfile.calibrationCompleted || local.calibrationCompleted),
+                    "currentStreak" to mergedStreak,
+                    "bestStreak" to mergedBest,
+                    "lastWorkoutDate" to lastWorkout,
+                    "logicScore" to (if (useLocalRatings) local.logicScore else cloudProfile.logicScore).coerceIn(0, 100),
+                    "memoryScore" to (if (useLocalRatings) local.memoryScore else cloudProfile.memoryScore).coerceIn(0, 100),
+                    "reflexScore" to (if (useLocalRatings) local.reflexScore else cloudProfile.reflexScore).coerceIn(0, 100),
+                    "empathyScore" to (if (useLocalRatings) local.empathyScore else cloudProfile.empathyScore).coerceIn(0, 100),
+                    "speedIndex" to (if (useLocalRatings) local.speedIndex else cloudProfile.speedIndex).coerceIn(0, 1000),
+                    "unlockedLevels" to mergedLevels,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                ops.add { batch -> batch.update(userRef, profileUpdates) }
+            }
+
+            ops.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { apply -> apply(batch) }
+                val commit = batch.commit()
+                withTimeoutOrNull(SERVER_ACK_TIMEOUT_MS) { commit.await() }
+            }
+            Result.success(importedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun exportAllDataJson(userId: String): Result<String> {
         val path = "users/$userId"
         return try {

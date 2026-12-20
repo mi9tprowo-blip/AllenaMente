@@ -24,7 +24,13 @@ class LocalProgressStore(context: Context) {
         val sessions: List<TrainingSession>,
         val dailyStats: List<DailyStat>,
         val badges: List<UserBadge>
-    )
+    ) {
+        fun hasProgress(): Boolean =
+            sessions.isNotEmpty() ||
+                dailyStats.isNotEmpty() ||
+                badges.isNotEmpty() ||
+                (profile != null && (profile.currentStreak > 0 || profile.bestStreak > 0 || profile.lastWorkoutDate != null))
+    }
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

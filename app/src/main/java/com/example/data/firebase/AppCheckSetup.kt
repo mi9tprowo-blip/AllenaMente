@@ -43,6 +43,9 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
+            // Note: For Google Play production builds, migrating from reCAPTCHA to
+            // PlayIntegrityAppCheckProviderFactory (after registering Play Store SHA-256 in
+            // Firebase Console) provides native Android attestation without a site key.
             val resId = context.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",

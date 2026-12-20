@@ -154,4 +154,38 @@ class QualityAndIntegrityTest {
         assertEquals(12345, parsed?.seed)
         assertEquals(0, parsed?.challengerScore)
     }
+
+    @Test
+    fun `ScoreNormalizer covers every catalog game and maps bounds to 0-1000`() {
+        val catalogIds = GAMES_CATALOG.map { it.id }.toSet()
+        assertEquals(catalogIds, com.example.engine.ScoreNormalizer.supportedGameIds())
+
+        GAMES_CATALOG.forEach { game ->
+            val range = com.example.engine.ScoreNormalizer.rangeFor(game.id)
+            assertEquals("Min raw for ${game.id}", 0, com.example.engine.ScoreNormalizer.normalize(game.id, range.minRaw))
+            assertEquals("Max raw for ${game.id}", 1000, com.example.engine.ScoreNormalizer.normalize(game.id, range.maxRaw))
+            assertEquals("Above max clamped for ${game.id}", 1000, com.example.engine.ScoreNormalizer.normalize(game.id, range.maxRaw + 500))
+            val mid = (range.minRaw + range.maxRaw) / 2
+            val normMid = com.example.engine.ScoreNormalizer.normalize(game.id, mid)
+            assertTrue("Midpoint for ${game.id} should be near 500, got $normMid", normMid in 490..510)
+        }
+        assertEquals(0, com.example.engine.ScoreNormalizer.normalize("raven-matrix", 0))
+    }
+
+    @Test
+    fun `LocalProgressStore snapshot detects progress for cloud import`() {
+        val empty = com.example.data.local.LocalProgressStore.Snapshot(
+            profile = UserProfile(currentStreak = 0, bestStreak = 0, lastWorkoutDate = null),
+            sessions = emptyList(),
+            dailyStats = emptyList(),
+            badges = emptyList()
+        )
+        assertFalse(empty.hasProgress())
+
+        val withStreak = empty.copy(profile = UserProfile(currentStreak = 2, bestStreak = 2, lastWorkoutDate = "2026-12-20"))
+        assertTrue(withStreak.hasProgress())
+
+        val withSession = empty.copy(sessions = listOf(TrainingSession(id = "s1", gameId = "quick-math")))
+        assertTrue(withSession.hasProgress())
+    }
 }

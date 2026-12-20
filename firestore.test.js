@@ -225,6 +225,51 @@ test("UserProfile: owner can create, read, partially update settings & progress,
     })
   );
 
+  // Reject currentStreak > bestStreak on update
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      currentStreak: 5,
+      bestStreak: 3,
+      updatedAt: new Date(Date.now() - 180),
+    })
+  );
+
+  // Reject unknown key in unlockedLevels
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unlockedLevels: { "unknown-game": 1 },
+      updatedAt: new Date(Date.now() - 160),
+    })
+  );
+
+  // Reject out-of-range level (< 1 or > 100) and non-integer level in unlockedLevels
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unlockedLevels: { "raven-matrix": 0 },
+      updatedAt: new Date(Date.now() - 150),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unlockedLevels: { "raven-matrix": 101 },
+      updatedAt: new Date(Date.now() - 140),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unlockedLevels: { "raven-matrix": "2" },
+      updatedAt: new Date(Date.now() - 130),
+    })
+  );
+
+  // Allow legacy game ID with valid integer level (1..100) for pre-migration profiles
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unlockedLevels: { "raven-matrix": 2, "kinetic-mirror": 3 },
+      updatedAt: new Date(Date.now() - 120),
+    })
+  );
+
   // Owner GDPR delete succeeds
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).delete());
 });

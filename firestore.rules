@@ -61,6 +61,49 @@ service cloud.firestore {
       return val in ['BUG', 'IMPROVEMENT', 'OTHER'];
     }
 
+    function isValidLevel(val) {
+      return val is int && val >= 1 && val <= 100;
+    }
+
+    // Validates unlockedLevels against the known game catalog (17 active + 4 legacy IDs
+    // retained for pre-migration profiles) with integer levels in 1..100.
+    // Update this list whenever a new gameId is added to GAMES_CATALOG.
+    function isValidUnlockedLevels(levels) {
+      return levels is map &&
+        levels.size() <= 30 &&
+        levels.keys().hasOnly([
+          // Active GAMES_CATALOG (17)
+          'raven-matrix', 'abstract-sequences', 'pattern-folding', 'subitizing',
+          'light-matrix', 'n-back', 'digit-span', 'hippocampus-maze',
+          'impulse-inhibition', 'dynamic-stroop', 'multi-tracking', 'trail-making',
+          'neural-circuit', 'perspective-compass', 'social-empathy-lab',
+          'quick-math', 'verbal-compass',
+          // Legacy IDs removed from catalog (kept so pre-migration profiles stay writable)
+          'kinetic-mirror', 'emotional-resonance', 'rhythm-mirror', 'mind-eyes'
+        ]) &&
+        isValidLevel(levels.get('raven-matrix', 1)) &&
+        isValidLevel(levels.get('abstract-sequences', 1)) &&
+        isValidLevel(levels.get('pattern-folding', 1)) &&
+        isValidLevel(levels.get('subitizing', 1)) &&
+        isValidLevel(levels.get('light-matrix', 1)) &&
+        isValidLevel(levels.get('n-back', 1)) &&
+        isValidLevel(levels.get('digit-span', 1)) &&
+        isValidLevel(levels.get('hippocampus-maze', 1)) &&
+        isValidLevel(levels.get('impulse-inhibition', 1)) &&
+        isValidLevel(levels.get('dynamic-stroop', 1)) &&
+        isValidLevel(levels.get('multi-tracking', 1)) &&
+        isValidLevel(levels.get('trail-making', 1)) &&
+        isValidLevel(levels.get('neural-circuit', 1)) &&
+        isValidLevel(levels.get('perspective-compass', 1)) &&
+        isValidLevel(levels.get('social-empathy-lab', 1)) &&
+        isValidLevel(levels.get('quick-math', 1)) &&
+        isValidLevel(levels.get('verbal-compass', 1)) &&
+        isValidLevel(levels.get('kinetic-mirror', 1)) &&
+        isValidLevel(levels.get('emotional-resonance', 1)) &&
+        isValidLevel(levels.get('rhythm-mirror', 1)) &&
+        isValidLevel(levels.get('mind-eyes', 1));
+    }
+
     // --- Entity Validation Blueprints ---
 
     function isValidUserProfile(data, userId) {
@@ -80,6 +123,7 @@ service cloud.firestore {
         data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
         data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 100000 &&
         data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000 &&
+        data.bestStreak >= data.currentStreak &&
         data.streakFreezesAvailable is int && data.streakFreezesAvailable >= 0 && data.streakFreezesAvailable <= 10 &&
         (!('lastWorkoutDate' in data) || data.lastWorkoutDate == null || (data.lastWorkoutDate is string && data.lastWorkoutDate.size() <= 16)) &&
         (!('lastFreezeUsedDate' in data) || data.lastFreezeUsedDate == null || (data.lastFreezeUsedDate is string && data.lastFreezeUsedDate.size() <= 16)) &&
@@ -89,7 +133,7 @@ service cloud.firestore {
         data.reflexScore is int && data.reflexScore >= 0 && data.reflexScore <= 100 &&
         data.empathyScore is int && data.empathyScore >= 0 && data.empathyScore <= 100 &&
         data.speedIndex is int && data.speedIndex >= 0 && data.speedIndex <= 1000 &&
-        data.unlockedLevels is map && data.unlockedLevels.size() <= 30 &&
+        isValidUnlockedLevels(data.unlockedLevels) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }

@@ -49,11 +49,13 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -88,6 +90,7 @@ import com.example.engine.DuelLinkCodec
 import com.example.engine.FocusSoundscape
 import com.example.engine.FocusSoundscapeEngine
 import com.example.engine.HapticsHelper
+import com.example.engine.ScoreNormalizer
 import com.example.engine.SoundSynthEngine
 import com.example.ui.components.AmbientAuraBackdrop
 import com.example.ui.components.AnimatedCounterText
@@ -99,6 +102,8 @@ import com.example.ui.theme.LocalPillarColors
 import com.example.ui.theme.LocalStyleTokens
 import com.example.viewmodel.ActiveGameLaunch
 import kotlinx.coroutines.delay
+
+private const val MICRO_SPARK_SECONDS = 60
 
 private enum class GamePhase {
     TUTORIAL,
@@ -129,24 +134,27 @@ fun GameSessionScreen(
     val nightCalm = style.nightCalmAudio
     val selectedSoundscape by FocusSoundscapeEngine.selectedSoundscape.collectAsStateWithLifecycle()
     val isCompetitiveMatch = launch.duelChallenge != null || launch.tournamentSpec != null
+    val hasSparkTimer = launch.isMicroSpark && !launch.zenMode && !launch.isPracticeMode
 
     var phase by remember(launch) { mutableStateOf(GamePhase.TUTORIAL) }
     var countdown by remember(launch) { mutableIntStateOf(3) }
     var isPaused by remember(launch) { mutableStateOf(false) }
     var pausedAtMs by remember(launch) { mutableLongStateOf(0L) }
     var accumulatedPausedMs by remember(launch) { mutableLongStateOf(0L) }
+    var sparkRemainingSec by remember(launch) { mutableIntStateOf(MICRO_SPARK_SECONDS) }
+    var sparkTimedOut by remember(launch) { mutableStateOf(false) }
 
     // Leaving a game in progress throws the attempt away: ask first (back gesture or top-bar arrow).
     var showExitConfirm by remember(launch) { mutableStateOf(false) }
     val requestExit: () -> Unit = {
-        if (phase == GamePhase.PLAYING || phase == GamePhase.COUNTDOWN) showExitConfirm = true else onExit()
+        if ((phase == GamePhase.PLAYING && !sparkTimedOut) || phase == GamePhase.COUNTDOWN) showExitConfirm = true else onExit()
     }
     BackHandler { requestExit() }
 
     // Auto-pause when the app moves to the background during active play so timers and audio halt cleanly.
-    DisposableEffect(lifecycleOwner, phase) {
+    DisposableEffect(lifecycleOwner, phase, sparkTimedOut) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE && phase == GamePhase.PLAYING && !isPaused) {
+            if (event == Lifecycle.Event.ON_PAUSE && phase == GamePhase.PLAYING && !isPaused && !sparkTimedOut) {
                 isPaused = true
                 pausedAtMs = System.currentTimeMillis()
                 FocusSoundscapeEngine.stop()
@@ -154,6 +162,25 @@ fun GameSessionScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Real 60-second countdown for "Sfida lampo" (pauses cleanly when the game is paused).
+    LaunchedEffect(phase, isPaused, hasSparkTimer, sparkTimedOut) {
+        if (hasSparkTimer && phase == GamePhase.PLAYING && !isPaused && !sparkTimedOut) {
+            while (sparkRemainingSec > 0) {
+                delay(1000L)
+                sparkRemainingSec = (sparkRemainingSec - 1).coerceAtLeast(0)
+                if (sparkRemainingSec in 1..5) {
+                    HapticsHelper.playTap()
+                }
+            }
+            if (sparkRemainingSec == 0) {
+                sparkTimedOut = true
+                FocusSoundscapeEngine.stop()
+                HapticsHelper.playError()
+                SoundSynthEngine.playError(profile.soundEnabled, nightCalm)
+            }
+        }
     }
 
     if (showExitConfirm) {
@@ -441,7 +468,60 @@ fun GameSessionScreen(
                 }
 
                 GamePhase.PLAYING -> {
-                    if (isPaused) {
+                    if (sparkTimedOut) {
+                        Card(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 36.dp)
+                                .testTag("spark_timeout_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(72.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.Timer,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onError,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(R.string.spark_timeout_title),
+                                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.spark_timeout_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = { onReplayWithSeed(launch.seed + 101) },
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
+                                ) {
+                                    Icon(Icons.Rounded.Replay, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.spark_timeout_retry))
+                                }
+                                TextButton(onClick = onExit) {
+                                    Text(stringResource(R.string.spark_timeout_exit), color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                        }
+                    } else if (isPaused) {
                         Card(
                             shape = MaterialTheme.shapes.extraLarge,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -470,11 +550,11 @@ fun GameSessionScreen(
                                     }
                                 }
                                 Text(
-                                    text = "Partita in pausa",
+                                    text = stringResource(R.string.game_pause_title),
                                     style = MaterialTheme.typography.headlineSmallEmphasized
                                 )
                                 Text(
-                                    text = "Prenditi il tuo tempo. Quando sei pronto, riprendi da dove hai lasciato.",
+                                    text = stringResource(R.string.game_pause_body),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -493,41 +573,65 @@ fun GameSessionScreen(
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Riprendi")
+                                    Text(stringResource(R.string.game_pause_resume))
                                 }
                                 TextButton(onClick = { showExitConfirm = true }) {
-                                    Text("Esci dalla partita")
+                                    Text(stringResource(R.string.game_pause_exit))
                                 }
                             }
                         }
                     } else {
-                        GameBoardDispatcher(
-                            gameId = launch.gameId,
-                            level = launch.level,
-                            seed = launch.seed,
-                            zenMode = launch.zenMode,
-                            soundEnabled = profile.soundEnabled,
-                            nightCalm = nightCalm,
-                            onCompleted = { score, accuracy, avgRt ->
-                                val elapsedMs = (System.currentTimeMillis() - playStartMs - accumulatedPausedMs)
-                                    .coerceAtLeast(1000L)
-                                val durationSec = (elapsedMs / 1000L).toInt().coerceIn(1, 3600)
-                                onCompleteGame(
-                                    SessionResult(
-                                        gameId = launch.gameId,
-                                        pillar = game.pillar,
-                                        level = launch.level,
-                                        score = score.coerceIn(0, 10000),
-                                        accuracyPercent = accuracy.coerceIn(0, 100),
-                                        avgReactionMs = avgRt.coerceIn(100, 60000),
-                                        durationSec = durationSec,
-                                        zenModeUsed = launch.zenMode,
-                                        // Only attach duelSeed for real duels or weekly tournaments.
-                                        duelSeed = if (isCompetitiveMatch) launch.seed else null
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (hasSparkTimer) {
+                                val timerColor = if (sparkRemainingSec <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().testTag("spark_timer_bar"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerColor, modifier = Modifier.size(18.dp))
+                                    LinearWavyProgressIndicator(
+                                        progress = { sparkRemainingSec.toFloat() / MICRO_SPARK_SECONDS.toFloat() },
+                                        color = timerColor,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                )
+                                    Text(
+                                        text = stringResource(R.string.spark_timer_label, sparkRemainingSec),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = timerColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
-                        )
+                            GameBoardDispatcher(
+                                gameId = launch.gameId,
+                                level = launch.level,
+                                seed = launch.seed,
+                                zenMode = launch.zenMode,
+                                soundEnabled = profile.soundEnabled,
+                                nightCalm = nightCalm,
+                                onCompleted = { rawScore, accuracy, avgRt ->
+                                    val elapsedMs = (System.currentTimeMillis() - playStartMs - accumulatedPausedMs)
+                                        .coerceAtLeast(1000L)
+                                    val durationSec = (elapsedMs / 1000L).toInt().coerceIn(1, 3600)
+                                    val normalizedScore = ScoreNormalizer.normalize(launch.gameId, rawScore)
+                                    onCompleteGame(
+                                        SessionResult(
+                                            gameId = launch.gameId,
+                                            pillar = game.pillar,
+                                            level = launch.level,
+                                            score = normalizedScore,
+                                            accuracyPercent = accuracy.coerceIn(0, 100),
+                                            avgReactionMs = avgRt.coerceIn(100, 60000),
+                                            durationSec = durationSec,
+                                            zenModeUsed = launch.zenMode,
+                                            // Only attach duelSeed for real duels or weekly tournaments.
+                                            duelSeed = if (isCompetitiveMatch) launch.seed else null
+                                        )
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
 

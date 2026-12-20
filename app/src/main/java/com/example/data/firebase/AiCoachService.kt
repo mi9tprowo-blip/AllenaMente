@@ -21,7 +21,8 @@ private const val COACH_TAG = "AiCoachService"
 
 class AiCoachService {
 
-    private val modelFallbackChain = listOf("gemini-3.8-flash", "gemini-2.5-flash")
+    // Verified against Firebase AI Logic supported models (Dec 2026); gemini-2.5-flash carries a deprecation warning.
+    private val modelFallbackChain = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
     // Deterministic SHA-256 context cache to avoid redundant LLM calls when profile & sessions haven't changed
     private val verdictCache = LinkedHashMap<String, CoachVerdict>(16, 0.75f, true)
@@ -108,7 +109,7 @@ class AiCoachService {
         var lastError: Exception? = null
         for (modelName in modelFallbackChain) {
             try {
-                val response = withTimeout(35_000L) {
+                val response = withTimeout(15_000L) {
                     buildModel(modelName).generateContent(prompt)
                 }
                 val rawJson = response.text

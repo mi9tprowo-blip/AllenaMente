@@ -64,4 +64,18 @@
     <string name="game_exit_confirm">Esci</string>
     <string name="game_exit_cancel">Continua a giocare</string>
     <string name="loading_profile">Preparo la tua palestra…</string>
+    <string name="game_pause_title">Partita in pausa</string>
+    <string name="game_pause_body">Prenditi il tuo tempo. Quando sei pronto, riprendi da dove hai lasciato.</string>
+    <string name="game_pause_resume">Riprendi</string>
+    <string name="game_pause_exit">Esci dalla partita</string>
+    <string name="spark_timer_label">%1$d s</string>
+    <string name="spark_timeout_title">Tempo scaduto</string>
+    <string name="spark_timeout_body">I 60 secondi della Sfida lampo sono terminati. Riprova per chiuderla in tempo.</string>
+    <string name="spark_timeout_retry">Riprova</string>
+    <string name="spark_timeout_exit">Torna a Oggi</string>
+    <string name="local_import_title">Importa progressi offline</string>
+    <string name="local_import_body">Abbiamo trovato %1$d partite salvate su questo telefono. Vuoi unirle al tuo account Google?</string>
+    <string name="local_import_confirm">Importa</string>
+    <string name="local_import_dismiss">Scarta</string>
+    <string name="local_import_done">Importazione completata (%1$d elementi uniti).</string>
 </resources>

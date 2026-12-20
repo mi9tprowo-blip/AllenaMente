@@ -325,7 +325,7 @@ private fun AppRoot(
                             googleDisplayName = user?.displayName,
                             isProvisionalMode = localOnly,
                             analytics = analytics,
-                            localStore = if (localOnly) LocalProgressStore(app) else null
+                            localStore = LocalProgressStore(app)
                         )
                     }
                 }
@@ -399,6 +399,7 @@ private fun AuthenticatedAllenaMenteShell(
     val analyticsEnabled by viewModel.analyticsEnabled.collectAsStateWithLifecycle()
     val needsAnalyticsConsent by viewModel.needsAnalyticsConsent.collectAsStateWithLifecycle()
     val energyCheckIn by viewModel.energyCheckIn.collectAsStateWithLifecycle()
+    val pendingLocalImport by viewModel.pendingLocalImport.collectAsStateWithLifecycle()
     val feedbackSubmitState by viewModel.feedbackSubmitState.collectAsStateWithLifecycle()
 
     val profile = (profileUi as? UiState.Success)?.data ?: UserProfile(userId = viewModel.currentUserId)
@@ -975,6 +976,30 @@ private fun AuthenticatedAllenaMenteShell(
                                 onAccept = { viewModel.respondToAnalyticsConsent(true) },
                                 onReject = { viewModel.respondToAnalyticsConsent(false) },
                                 onOpenPrivacyPolicy = { showPrivacyPolicy = true }
+                            )
+                        } else if (pendingLocalImport != null) {
+                            val localCount = pendingLocalImport?.sessions?.size ?: 0
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = {},
+                                title = { Text(stringResource(R.string.local_import_title)) },
+                                text = { Text(stringResource(R.string.local_import_body, localCount)) },
+                                confirmButton = {
+                                    androidx.compose.material3.Button(
+                                        onClick = { viewModel.confirmLocalImport() },
+                                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                                        modifier = Modifier.testTag("confirm_local_import_button")
+                                    ) {
+                                        Text(stringResource(R.string.local_import_confirm))
+                                    }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { viewModel.dismissLocalImport() },
+                                        modifier = Modifier.testTag("dismiss_local_import_button")
+                                    ) {
+                                        Text(stringResource(R.string.local_import_dismiss))
+                                    }
+                                }
                             )
                         } else if (showCalibration) {
                             InitialCalibrationDialog(
