@@ -42,9 +42,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.engine.CorePuzzleGenerators
 import com.example.engine.RavenFill
 import com.example.engine.RavenOption
@@ -88,6 +90,48 @@ fun GameBoardDispatcher(
     }
 }
 
+/**
+ * Readable, user-paced explanation banner shared across puzzle boards that teach a rule.
+ * Replaces rushed 1–1.5s auto-advance delays so players can read the explanation at their own pace.
+ */
+@Composable
+internal fun ExplanationFeedbackCard(
+    text: String,
+    isCorrect: Boolean,
+    isLastRound: Boolean,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillars = LocalPillarColors.current
+    val accent = if (isCorrect) pillars.success else MaterialTheme.colorScheme.error
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Button(
+                onClick = onContinue,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text(stringResource(if (isLastRound) R.string.game_feedback_finish else R.string.game_feedback_next))
+            }
+        }
+    }
+}
+
 @Composable
 private fun RavenMatrixBoard(level: Int, seed: Int, sound: Boolean, night: Boolean, onDone: (Int, Int, Int) -> Unit) {
     val pillars = LocalPillarColors.current
@@ -99,16 +143,13 @@ private fun RavenMatrixBoard(level: Int, seed: Int, sound: Boolean, night: Boole
     var pickedOpt by remember { mutableStateOf<Int?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateRavenMatrix(level, seed + idx * 131) }
 
-    LaunchedEffect(pickedOpt) {
-        if (pickedOpt != null) {
-            delay(1050)
-            if (idx + 1 >= rounds) {
-                onDone(correct * 230 + 90, (correct * 100) / rounds, (rtSum / rounds).toInt())
-            } else {
-                idx++
-                pickedOpt = null
-                startMs = System.currentTimeMillis()
-            }
+    val advance: () -> Unit = {
+        if (idx + 1 >= rounds) {
+            onDone(correct * 230 + 90, (correct * 100) / rounds, (rtSum / rounds).toInt())
+        } else {
+            idx++
+            pickedOpt = null
+            startMs = System.currentTimeMillis()
         }
     }
 
@@ -152,19 +193,12 @@ private fun RavenMatrixBoard(level: Int, seed: Int, sound: Boolean, night: Boole
 
         if (pickedOpt != null) {
             val isOk = pickedOpt == round.correctIndex
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = (if (isOk) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = (if (isOk) "Esatto! " else "Regola: ") + round.ruleLabelIt,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
+            ExplanationFeedbackCard(
+                text = (if (isOk) "✓ Esatto! " else "✗ Regola: ") + round.ruleLabelIt,
+                isCorrect = isOk,
+                isLastRound = idx + 1 >= rounds,
+                onContinue = advance
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -306,16 +340,13 @@ private fun SequenceBoard(level: Int, seed: Int, sound: Boolean, night: Boolean,
     var pickedIdx by remember { mutableStateOf<Int?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generateSequence(level, seed + idx * 313) }
 
-    LaunchedEffect(pickedIdx) {
-        if (pickedIdx != null) {
-            delay(950)
-            if (idx + 1 >= rounds) {
-                onDone(correct * 170 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
-            } else {
-                idx++
-                pickedIdx = null
-                startMs = System.currentTimeMillis()
-            }
+    val advance: () -> Unit = {
+        if (idx + 1 >= rounds) {
+            onDone(correct * 170 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
+        } else {
+            idx++
+            pickedIdx = null
+            startMs = System.currentTimeMillis()
         }
     }
 
@@ -346,18 +377,12 @@ private fun SequenceBoard(level: Int, seed: Int, sound: Boolean, night: Boolean,
 
         if (pickedIdx != null) {
             val isOk = pickedIdx == round.correctIndex
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = (if (isOk) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = (if (isOk) "Esatto! " else "Regola: ") + round.hintIt,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
+            ExplanationFeedbackCard(
+                text = (if (isOk) "✓ Esatto! " else "✗ Regola: ") + round.hintIt,
+                isCorrect = isOk,
+                isLastRound = idx + 1 >= rounds,
+                onContinue = advance
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -403,16 +428,13 @@ private fun PatternFoldingBoard(level: Int, seed: Int, sound: Boolean, night: Bo
     var pickedOpt by remember { mutableStateOf<String?>(null) }
     val round = remember(level, seed, idx) { CorePuzzleGenerators.generatePatternFolding(level, seed + idx * 419) }
 
-    LaunchedEffect(pickedOpt) {
-        if (pickedOpt != null) {
-            delay(1050)
-            if (idx + 1 >= rounds) {
-                onDone(correct * 200 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
-            } else {
-                idx++
-                pickedOpt = null
-                startMs = System.currentTimeMillis()
-            }
+    val advance: () -> Unit = {
+        if (idx + 1 >= rounds) {
+            onDone(correct * 200 + 80, (correct * 100) / rounds, (rtSum / rounds).toInt())
+        } else {
+            idx++
+            pickedOpt = null
+            startMs = System.currentTimeMillis()
         }
     }
 
@@ -459,19 +481,13 @@ private fun PatternFoldingBoard(level: Int, seed: Int, sound: Boolean, night: Bo
 
         if (pickedOpt != null) {
             val ok = pickedOpt == round.correctOpposite
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = (if (ok) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (ok) "Esatto! La faccia opposta a ${round.askFace} è ${round.correctOpposite}."
-                    else "La faccia opposta a ${round.askFace} è ${round.correctOpposite} (evidenziata in verde).",
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
+            ExplanationFeedbackCard(
+                text = if (ok) "✓ Esatto! La faccia opposta a ${round.askFace} è ${round.correctOpposite}."
+                else "✗ La faccia opposta a ${round.askFace} è ${round.correctOpposite} (evidenziata in verde).",
+                isCorrect = ok,
+                isLastRound = idx + 1 >= rounds,
+                onContinue = advance
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

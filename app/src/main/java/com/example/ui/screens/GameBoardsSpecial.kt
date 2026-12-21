@@ -232,18 +232,15 @@ fun PerspectiveCompassBoard(
         roundStartMs = System.currentTimeMillis()
     }
 
-    LaunchedEffect(feedbackText) {
-        if (feedbackText != null) {
-            delay(1500)
-            feedbackText = null
-            if (roundIdx + 1 >= totalRounds) {
-                val acc = (correctCount * 100) / totalRounds
-                val avgRt = (totalRtMs / totalRounds).toInt().coerceIn(300, 12000)
-                val score = (correctCount * 220 + (100 - (avgRt / 80).coerceAtMost(80))).coerceIn(100, 1100)
-                onCompleted(score, acc, avgRt)
-            } else {
-                roundIdx += 1
-            }
+    val advance: () -> Unit = {
+        feedbackText = null
+        if (roundIdx + 1 >= totalRounds) {
+            val acc = (correctCount * 100) / totalRounds
+            val avgRt = (totalRtMs / totalRounds).toInt().coerceIn(300, 12000)
+            val score = (correctCount * 220 + (100 - (avgRt / 80).coerceAtMost(80))).coerceIn(100, 1100)
+            onCompleted(score, acc, avgRt)
+        } else {
+            roundIdx += 1
         }
     }
 
@@ -409,18 +406,12 @@ fun PerspectiveCompassBoard(
         }
 
         feedbackText?.let { feedback ->
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = (if (feedbackCorrect) pillars.success else MaterialTheme.colorScheme.error).copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = feedback,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
+            ExplanationFeedbackCard(
+                text = feedback,
+                isCorrect = feedbackCorrect,
+                isLastRound = roundIdx + 1 >= totalRounds,
+                onContinue = advance
+            )
         }
     }
 }

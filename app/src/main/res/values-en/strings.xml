@@ -78,4 +78,6 @@
     <string name="local_import_confirm">Import</string>
     <string name="local_import_dismiss">Discard</string>
     <string name="local_import_done">Import completed (%1$d items merged).</string>
+    <string name="game_feedback_next">Continue</string>
+    <string name="game_feedback_finish">See results</string>
 </resources>

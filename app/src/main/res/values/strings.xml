@@ -78,4 +78,6 @@
     <string name="local_import_confirm">Importa</string>
     <string name="local_import_dismiss">Scarta</string>
     <string name="local_import_done">Importazione completata (%1$d elementi uniti).</string>
+    <string name="game_feedback_next">Continua</string>
+    <string name="game_feedback_finish">Vedi risultati</string>
 </resources>
