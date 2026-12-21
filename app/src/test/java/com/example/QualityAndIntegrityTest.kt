@@ -188,4 +188,40 @@ class QualityAndIntegrityTest {
         val withSession = empty.copy(sessions = listOf(TrainingSession(id = "s1", gameId = "quick-math")))
         assertTrue(withSession.hasProgress())
     }
+
+    @Test
+    fun `computeNextSundayDelayMs targets upcoming Sunday or next week if past time`() {
+        val oneHourMs = 60L * 60L * 1000L
+        val oneDayMs = 24L * oneHourMs
+
+        // Wednesday 12:00 -> upcoming Sunday 18:00 (4 days + 6 hours)
+        val wednesday = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 23, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(4 * oneDayMs + 6 * oneHourMs, com.example.engine.ReminderHelper.computeNextSundayDelayMs(18, 0, wednesday))
+
+        // Sunday 10:00 -> same Sunday 18:00 (8 hours)
+        val sundayMorning = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 20, 10, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(8 * oneHourMs, com.example.engine.ReminderHelper.computeNextSundayDelayMs(18, 0, sundayMorning))
+
+        // Sunday 19:00 -> next Sunday 18:00 (6 days + 23 hours)
+        val sundayEvening = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 20, 19, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(6 * oneDayMs + 23 * oneHourMs, com.example.engine.ReminderHelper.computeNextSundayDelayMs(18, 0, sundayEvening))
+    }
+
+    @Test
+    fun `GlobalThemeState defaults useDynamicColor to false and toggles cleanly`() {
+        val initial = com.example.ui.theme.GlobalThemeState()
+        assertFalse(initial.useDynamicColor)
+
+        val enabled = initial.copy(useDynamicColor = true)
+        assertTrue(enabled.useDynamicColor)
+    }
 }

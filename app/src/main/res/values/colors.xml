@@ -2,4 +2,12 @@
 <resources>
     <color name="allenamente_brand_navy">#FF131E32</color>
     <color name="window_background">#FFF5F3EE</color>
+    <color name="widget_bg">#FFFCFBF8</color>
+    <color name="widget_stroke">#FFD1CBC0</color>
+    <color name="widget_accent">#FF1E5E53</color>
+    <color name="widget_text_primary">#FF161C19</color>
+    <color name="widget_text_secondary">#FF3E4541</color>
+    <color name="widget_cta_bg">#FF1E5E53</color>
+    <color name="widget_cta_text">#FFFFFFFF</color>
+    <color name="widget_dot_idle">#FFDDE5DF</color>
 </resources>

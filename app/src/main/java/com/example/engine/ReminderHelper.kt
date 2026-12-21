@@ -37,11 +37,18 @@ data class ReminderNotificationCopy(
  */
 object ReminderHelper {
     const val UNIQUE_WORK_NAME = "allenamente_daily_reminder_work"
+    const val WEEKLY_UNIQUE_WORK_NAME = "allenamente_weekly_summary_work"
     const val EXTRA_OPEN_DAILY_CIRCUIT = "extra_open_daily_circuit"
+    const val EXTRA_OPEN_DAILY_CIRCUIT_SHORTCUT = "com.example.EXTRA_OPEN_DAILY_CIRCUIT"
+    const val EXTRA_OPEN_TOURNAMENT = "com.example.EXTRA_OPEN_TOURNAMENT"
+    const val EXTRA_OPEN_WEEKLY_STORY = "com.example.EXTRA_OPEN_WEEKLY_STORY"
     const val CHANNEL_ID = "allenamente_daily_reminder"
 
     private const val NOTIFICATION_ID_CONFIRMATION = 1042
     private const val NOTIFICATION_ID_DAILY_NUDGE = 1043
+    private const val NOTIFICATION_ID_WEEKLY_SUMMARY = 1044
+    const val WEEKLY_SUMMARY_HOUR = 18
+    const val WEEKLY_SUMMARY_MINUTE = 0
 
     private const val PREFS_NAME = "allenamente_reminder_prefs"
     private const val KEY_LAST_WORKOUT_DATE = "last_workout_date_key"
@@ -209,8 +216,58 @@ object ReminderHelper {
 
         if (enabled) {
             scheduleDailyReminder(appContext, safeHour, safeMinute)
+            scheduleWeeklySummary(appContext)
         } else {
             cancelDailyReminder(appContext)
+            cancelWeeklySummary(appContext)
+        }
+    }
+
+    /** Computes milliseconds from [now] until the next Sunday at [hour]:[minute]. */
+    fun computeNextSundayDelayMs(
+        hour: Int = WEEKLY_SUMMARY_HOUR,
+        minute: Int = WEEKLY_SUMMARY_MINUTE,
+        now: Calendar = Calendar.getInstance()
+    ): Long {
+        val target = (now.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (target.timeInMillis <= now.timeInMillis) {
+            target.add(Calendar.DAY_OF_YEAR, 7)
+        }
+        return (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
+    }
+
+    fun scheduleWeeklySummary(context: Context) {
+        val appContext = context.applicationContext
+        ensureChannel(appContext)
+        val initialDelayMs = computeNextSundayDelayMs()
+        val request = PeriodicWorkRequestBuilder<WeeklyStoryWorker>(
+            repeatInterval = 7,
+            repeatIntervalTimeUnit = TimeUnit.DAYS,
+            flexTimeInterval = 30,
+            flexTimeIntervalUnit = TimeUnit.MINUTES
+        )
+            .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+            .addTag(WEEKLY_UNIQUE_WORK_NAME)
+            .build()
+        runCatching {
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                WEEKLY_UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        }
+    }
+
+    fun cancelWeeklySummary(context: Context) {
+        val appContext = context.applicationContext
+        runCatching {
+            WorkManager.getInstance(appContext).cancelUniqueWork(WEEKLY_UNIQUE_WORK_NAME)
         }
     }
 
@@ -246,6 +303,7 @@ object ReminderHelper {
                 request
             )
         }
+        scheduleWeeklySummary(appContext)
     }
 
     fun cancelDailyReminder(context: Context) {
@@ -258,6 +316,7 @@ object ReminderHelper {
         runCatching {
             WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
         }
+        cancelWeeklySummary(appContext)
     }
 
     fun showReminderConfirmation(context: Context, hour: Int, minute: Int) {
@@ -320,6 +379,42 @@ object ReminderHelper {
         }
     }
 
+    internal fun showWeeklySummaryNotification(context: Context): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        return try {
+            ensureChannel(context)
+            val snapshot = com.example.data.local.LocalProgressStore(context).load()
+            val profile = snapshot.profile ?: com.example.data.model.UserProfile()
+            val balance = CognitiveBalanceEngine.evaluate(
+                profile = profile,
+                recentSessions = snapshot.sessions,
+                todayStat = snapshot.dailyStats.firstOrNull { it.dateKey == ProgressionCalculator.dateKey() },
+                todayDateKey = ProgressionCalculator.dateKey()
+            ).balanceIndex
+            val story = WeeklyStoryEngine.generate(
+                profile = profile,
+                sessions = snapshot.sessions,
+                dailyStats = snapshot.dailyStats,
+                balanceIndex = balance
+            )
+            val launchIntent = launchWeeklyStoryPendingIntent(context)
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_allenamente)
+                .setContentTitle(story.headlineIt)
+                .setContentText(story.narrativeIt)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(story.narrativeIt))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(launchIntent)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_WEEKLY_SUMMARY, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private fun launchDailyCircuitPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -328,6 +423,19 @@ object ReminderHelper {
         return PendingIntent.getActivity(
             context,
             NOTIFICATION_ID_CONFIRMATION,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun launchWeeklyStoryPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_WEEKLY_STORY, true)
+        }
+        return PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_WEEKLY_SUMMARY,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -344,6 +452,17 @@ class DailyReminderWorker(
             return Result.success()
         }
         ReminderHelper.showDailyNudgeNotification(applicationContext)
+        return Result.success()
+    }
+}
+
+class WeeklyStoryWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        ReminderHelper.showWeeklySummaryNotification(applicationContext)
         return Result.success()
     }
 }

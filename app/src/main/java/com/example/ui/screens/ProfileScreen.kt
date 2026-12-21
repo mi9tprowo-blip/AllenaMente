@@ -111,6 +111,8 @@ fun ProfileScreen(
     isCloudSynced: Boolean,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    useDynamicColor: Boolean,
+    onToggleDynamicColor: (Boolean) -> Unit,
     generationalPreset: GenerationalPreset,
     onSelectGenerationalPreset: (GenerationalPreset) -> Unit,
     selectedSoundscape: FocusSoundscape,
@@ -218,16 +220,35 @@ fun ProfileScreen(
                     }
                 }
                 item { SectionHeader("Stile") }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    item {
+                        ListGroup {
+                            ToggleRow(
+                                index = 0,
+                                count = 1,
+                                icon = Icons.Rounded.Palette,
+                                title = androidx.compose.ui.res.stringResource(com.example.R.string.dynamic_color_title),
+                                subtitle = androidx.compose.ui.res.stringResource(com.example.R.string.dynamic_color_subtitle),
+                                checked = useDynamicColor,
+                                onCheckedChange = onToggleDynamicColor,
+                                tag = "settings_dynamic_color_toggle"
+                            )
+                        }
+                    }
+                }
                 item {
                     val themes = AppTheme.entries
                     ListGroup {
                         themes.forEachIndexed { i, theme ->
-                            val selected = profile.themeEnum() == theme
+                            val selected = !useDynamicColor && profile.themeEnum() == theme
                             GroupedListItem(
                                 index = i, count = themes.size, headline = theme.labelIt, supporting = theme.subtitleIt,
                                 containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                                 trailing = { if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selezionato") },
-                                onClick = { onSelectTheme(theme) },
+                                onClick = {
+                                    if (useDynamicColor) onToggleDynamicColor(false)
+                                    onSelectTheme(theme)
+                                },
                                 modifier = Modifier.testTag("theme_option_${theme.name}")
                             )
                         }

@@ -146,6 +146,8 @@ class MainActivity : ComponentActivity() {
     private var deepLinkDuelState by mutableStateOf<DuelChallenge?>(null)
     private var pendingMicroSparkGameId by mutableStateOf<String?>(null)
     private var pendingOpenDailyCircuit by mutableStateOf(false)
+    private var pendingOpenTournament by mutableStateOf(false)
+    private var pendingOpenWeeklyStory by mutableStateOf(false)
     private lateinit var analyticsTracker: AnalyticsTracker
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,7 +172,11 @@ class MainActivity : ComponentActivity() {
                 incomingMicroSparkGameId = pendingMicroSparkGameId,
                 onConsumeMicroSpark = { pendingMicroSparkGameId = null },
                 incomingOpenDailyCircuit = pendingOpenDailyCircuit,
-                onConsumeOpenDailyCircuit = { pendingOpenDailyCircuit = false }
+                onConsumeOpenDailyCircuit = { pendingOpenDailyCircuit = false },
+                incomingOpenTournament = pendingOpenTournament,
+                onConsumeOpenTournament = { pendingOpenTournament = false },
+                incomingOpenWeeklyStory = pendingOpenWeeklyStory,
+                onConsumeOpenWeeklyStory = { pendingOpenWeeklyStory = false }
             )
         }
     }
@@ -193,8 +199,16 @@ class MainActivity : ComponentActivity() {
                 ?: AllenaMenteMicroSparkWidget.dailySparkForToday().first
             pendingMicroSparkGameId = sparkGame
         }
-        if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT, false)) {
+        if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT, false) ||
+            intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT_SHORTCUT, false)
+        ) {
             pendingOpenDailyCircuit = true
+        }
+        if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_TOURNAMENT, false)) {
+            pendingOpenTournament = true
+        }
+        if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_WEEKLY_STORY, false)) {
+            pendingOpenWeeklyStory = true
         }
     }
 }
@@ -207,7 +221,11 @@ private fun AppRoot(
     incomingMicroSparkGameId: String?,
     onConsumeMicroSpark: () -> Unit,
     incomingOpenDailyCircuit: Boolean,
-    onConsumeOpenDailyCircuit: () -> Unit
+    onConsumeOpenDailyCircuit: () -> Unit,
+    incomingOpenTournament: Boolean,
+    onConsumeOpenTournament: () -> Unit,
+    incomingOpenWeeklyStory: Boolean,
+    onConsumeOpenWeeklyStory: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -268,6 +286,7 @@ private fun AppRoot(
             appTheme = globalThemeState.appTheme,
             themeMode = globalThemeState.themeMode,
             preset = globalThemeState.preset,
+            useDynamicColor = globalThemeState.useDynamicColor,
             themeManager = themeManager
         ) {
             ProvideAdaptiveLayout {
@@ -348,6 +367,10 @@ private fun AppRoot(
                 onConsumeMicroSpark = onConsumeMicroSpark,
                 incomingOpenDailyCircuit = incomingOpenDailyCircuit,
                 onConsumeOpenDailyCircuit = onConsumeOpenDailyCircuit,
+                incomingOpenTournament = incomingOpenTournament,
+                onConsumeOpenTournament = onConsumeOpenTournament,
+                incomingOpenWeeklyStory = incomingOpenWeeklyStory,
+                onConsumeOpenWeeklyStory = onConsumeOpenWeeklyStory,
                 onSignOut = {
                     if (provisionalActive) {
                         analytics.logSignOut("provisional")
@@ -377,6 +400,10 @@ private fun AuthenticatedAllenaMenteShell(
     onConsumeMicroSpark: () -> Unit,
     incomingOpenDailyCircuit: Boolean,
     onConsumeOpenDailyCircuit: () -> Unit,
+    incomingOpenTournament: Boolean,
+    onConsumeOpenTournament: () -> Unit,
+    incomingOpenWeeklyStory: Boolean,
+    onConsumeOpenWeeklyStory: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -497,6 +524,20 @@ private fun AuthenticatedAllenaMenteShell(
         }
     }
 
+    LaunchedEffect(incomingOpenTournament, profileUi) {
+        if (incomingOpenTournament && profileUi is UiState.Success) {
+            showWeeklyTournamentSheet = true
+            onConsumeOpenTournament()
+        }
+    }
+
+    LaunchedEffect(incomingOpenWeeklyStory, profileUi) {
+        if (incomingOpenWeeklyStory && profileUi is UiState.Success) {
+            selectedTab = 2
+            onConsumeOpenWeeklyStory()
+        }
+    }
+
     LaunchedEffect(
         profile.selectedTheme,
         profile.selectedMascot,
@@ -554,6 +595,7 @@ private fun AuthenticatedAllenaMenteShell(
         appTheme = globalThemeState.appTheme,
         themeMode = globalThemeState.themeMode,
         preset = globalThemeState.preset,
+        useDynamicColor = globalThemeState.useDynamicColor,
         themeManager = themeManager
     ) {
         ProvideAdaptiveLayout { adaptive ->
@@ -599,6 +641,11 @@ private fun AuthenticatedAllenaMenteShell(
                         onSelectThemeMode = { mode ->
                             themeManager.setThemeMode(mode)
                             analytics.logPreferenceChanged("theme_mode", mode.name)
+                        },
+                        useDynamicColor = globalThemeState.useDynamicColor,
+                        onToggleDynamicColor = { enabled ->
+                            themeManager.setUseDynamicColor(enabled)
+                            analytics.logPreferenceChanged("dynamic_color", enabled.toString())
                         },
                         generationalPreset = globalThemeState.preset,
                         onSelectGenerationalPreset = { preset ->

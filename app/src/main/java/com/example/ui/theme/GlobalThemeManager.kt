@@ -11,6 +11,7 @@ private const val THEME_PREFS_NAME = "allenamente_global_theme_prefs"
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_APP_THEME = "app_theme"
 private const val KEY_GENERATIONAL_PRESET = "generational_preset"
+private const val KEY_DYNAMIC_COLOR = "use_dynamic_color"
 
 enum class ThemeMode(val labelIt: String) {
     SYSTEM("Sistema"),
@@ -68,7 +69,8 @@ enum class GenerationalPreset(
 data class GlobalThemeState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val appTheme: AppTheme = AppTheme.ZEN_PEBBLE,
-    val preset: GenerationalPreset = GenerationalPreset.STANDARD
+    val preset: GenerationalPreset = GenerationalPreset.STANDARD,
+    val useDynamicColor: Boolean = false
 ) {
     fun resolveDark(systemInDarkTheme: Boolean): Boolean = when (themeMode) {
         ThemeMode.LIGHT -> false
@@ -80,7 +82,7 @@ data class GlobalThemeState(
 /**
  * Global, persisted theme and appearance manager shared across all screens (including pre-auth
  * screens and legal center). Drives Material 3 Light/Dark color schemes, visual style palettes,
- * and generational accessibility scaling via StateFlow.
+ * optional Material You wallpaper colors (Android 12+), and generational accessibility scaling.
  */
 class GlobalThemeManager(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
@@ -89,7 +91,8 @@ class GlobalThemeManager(context: Context) {
         GlobalThemeState(
             themeMode = ThemeMode.fromRaw(prefs.getString(KEY_THEME_MODE, null)),
             appTheme = AppTheme.fromRaw(prefs.getString(KEY_APP_THEME, null)),
-            preset = GenerationalPreset.fromRaw(prefs.getString(KEY_GENERATIONAL_PRESET, null))
+            preset = GenerationalPreset.fromRaw(prefs.getString(KEY_GENERATIONAL_PRESET, null)),
+            useDynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false)
         )
     )
     val state: StateFlow<GlobalThemeState> = _state.asStateFlow()
@@ -114,6 +117,11 @@ class GlobalThemeManager(context: Context) {
         }
         editor.apply()
         _state.update { it.copy(appTheme = theme, themeMode = nextMode) }
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+        _state.update { it.copy(useDynamicColor = enabled) }
     }
 
     fun syncProfileTheme(theme: AppTheme) {

@@ -80,4 +80,12 @@
     <string name="local_import_done">Importazione completata (%1$d elementi uniti).</string>
     <string name="game_feedback_next">Continua</string>
     <string name="game_feedback_finish">Vedi risultati</string>
+    <string name="shortcut_daily_short">Rituale</string>
+    <string name="shortcut_daily_long">Rituale di oggi</string>
+    <string name="shortcut_spark_short">Lampo</string>
+    <string name="shortcut_spark_long">Sfida lampo 60 s</string>
+    <string name="shortcut_tournament_short">Torneo</string>
+    <string name="shortcut_tournament_long">Torneo settimanale</string>
+    <string name="dynamic_color_title">Colori dello sfondo</string>
+    <string name="dynamic_color_subtitle">Adatta la palette ai colori di sistema (Material You)</string>
 </resources>

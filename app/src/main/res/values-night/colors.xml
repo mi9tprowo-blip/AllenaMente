@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#FF0F1513</color>
+    <color name="widget_bg">#FF151F1C</color>
+    <color name="widget_stroke">#FF293833</color>
+    <color name="widget_accent">#FF5EEAD4</color>
+    <color name="widget_text_primary">#FFECF2EF</color>
+    <color name="widget_text_secondary">#FFC2CFC9</color>
+    <color name="widget_cta_bg">#FF5EEAD4</color>
+    <color name="widget_cta_text">#FF042F2E</color>
+    <color name="widget_dot_idle">#FF263830</color>
 </resources>

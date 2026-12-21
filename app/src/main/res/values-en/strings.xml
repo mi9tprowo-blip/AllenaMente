@@ -80,4 +80,12 @@
     <string name="local_import_done">Import completed (%1$d items merged).</string>
     <string name="game_feedback_next">Continue</string>
     <string name="game_feedback_finish">See results</string>
+    <string name="shortcut_daily_short">Ritual</string>
+    <string name="shortcut_daily_long">Today\'s ritual</string>
+    <string name="shortcut_spark_short">Spark</string>
+    <string name="shortcut_spark_long">60s quick spark</string>
+    <string name="shortcut_tournament_short">Tournament</string>
+    <string name="shortcut_tournament_long">Weekly tournament</string>
+    <string name="dynamic_color_title">Wallpaper colors</string>
+    <string name="dynamic_color_subtitle">Adapt palette to system colors (Material You)</string>
 </resources>

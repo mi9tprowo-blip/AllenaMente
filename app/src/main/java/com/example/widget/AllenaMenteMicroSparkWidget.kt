@@ -103,8 +103,14 @@ class AllenaMenteMicroSparkWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val dots = buildString {
+                repeat(rings.coerceIn(0, 4)) { append('●') }
+                repeat((4 - rings.coerceIn(0, 4)).coerceAtLeast(0)) { append('○') }
+            }
             val views = RemoteViews(context.packageName, R.layout.widget_micro_spark).apply {
-                setTextViewText(R.id.widget_rings_status, "Anelli $rings/4 • Serie ${streak}gg")
+                setTextViewText(R.id.widget_rings_status, "Anelli $rings/4 · Serie ${streak}gg")
+                setTextViewText(R.id.widget_rings_dots, dots)
+                setProgressBar(R.id.widget_rings_progress, 4, rings.coerceIn(0, 4), false)
                 setTextViewText(R.id.widget_spark_title, title)
                 setTextViewText(R.id.widget_spark_subtitle, subtitle)
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)

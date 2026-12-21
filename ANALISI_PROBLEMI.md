@@ -154,29 +154,39 @@
 
 ## 6. Stato delle correzioni
 
-Modifiche solo in locale, sul branch attuale: **nessun commit e nessun push**.
+Tutte le correzioni precedenti sono state committate e pushate su `origin/main` (build CI verde con APK debug).
 
-### Corretto
-- **Progressione unica e testata**: `engine/ProgressionCalculator.kt` sostituisce le tre copie divergenti (repository cloud, proiezione nel ViewModel, modalità offline). Streak, Ghiaccio, sblocco livelli, rating e aggregati giornalieri ora seguono le stesse regole ovunque; `daysBetween` regge i cambi d'ora legale.
-- **Modalità offline persistente**: profilo, sessioni, statistiche e badge salvati su dispositivo (`LocalProgressStore`); anche la scelta "Continua senza account" è ricordata ai riavvii (prima si perdeva tutto alla chiusura del processo).
-- **Firestore**: scrittura sessione + profilo + statistiche in un unico `WriteBatch` non bloccante (niente blocchi quando si è offline); cancellazione account in batch; export GDPR in JSON reale condiviso via `FileProvider`; cancellazione dei dati locali al logout/cancellazione.
-- **Privacy**: rimosso il nome utente dal prompt del Coach AI; rimosso il PIN finto; regole di backup esplicite.
-- **Build**: Compose BOM 2026.11 (Material 3 1.5 Expressive), compileSdk 37, R8 + shrink in release, CI con test obbligatori.
-- **Risultati**: "Fascia Top" mostrava "In" senza dati (taglio di "In scoperta"); fasce orarie corrette (la fascia "Sera" includeva la notte con l'etichetta sbagliata).
-- **Font**: i TTF a peso singolo erano dichiarati anche come Bold, il che disattivava il grassetto sintetico: tutti i titoli "bold" erano resi in Regular.
-
-### Material 3 Expressive
-- `MaterialExpressiveTheme` con `MotionScheme.expressive()` (molle con rimbalzo), scala di forme M3E, tipografia "emphasized", transizioni di colore animate su tutti i ruoli; con "Rimuovi animazioni" attivo si passa a motion standard e le animazioni decorative si fermano.
-- Navigazione `ShortNavigationBar` / `WideNavigationRail` (tablet), Indietro gestito per tab e schermate, `LoadingIndicator` espressivo.
-- Componenti di morph (`ui/components/ExpressiveComponents.kt`): `MorphShape`, `MorphingIconContainer`, `ShapeShiftingContainer`, `MorphPop`.
-- Home: i 4 badge giornalieri fanno morph dal cerchio alla forma del pilastro (Cookie4 / Flower / SoftBurst / Heart) quando il pilastro è completato; prima c'era un arco finto a 54° che sembrava progresso parziale. Ghiaccio: "1 disponibile" al posto di "1/1 protetto".
-- Partita: countdown 3-2-1 con forma diversa a ogni tick; trofeo finale con morph (Burst sul nuovo record); conferma prima di uscire da una partita in corso; pulsanti "Rigioca" / "Sfida 1v1" che non vanno più a capo.
+### Riepilogo per commit
+- **Baseline locale → `c8b317e`** (qualità, correttezza e polish M3E):
+  - **Progressione unica e testata (`C2`, `C3`, `C7`, `A4`)**: `engine/ProgressionCalculator.kt` unifica streak, Ghiaccio, sblocco livelli, rating e aggregati giornalieri; `daysBetween` regge i cambi d'ora legale.
+  - **Modalità offline persistente (`C1`, `C5`, `C6`)**: `LocalProgressStore` salva profilo, sessioni, statistiche e badge su dispositivo; `dateKey`/`monthKey`/`formatUtcIso` centralizzati.
+  - **Firestore & GDPR (`C4`, `C13`, `C14`)**: scritture e cancellazioni in `WriteBatch`, export GDPR JSON via `FileProvider` (allineato anche offline), pulizia dati locali al logout/cancellazione.
+  - **Sessione di gioco e equità (`C8`, `C9`, `C10`, `C11`, `C16`, `C21`, `A5`, `F1`)**: `GamePhase` enum, pausa automatica su `ON_PAUSE` + pausa manuale con ripresa, `duelSeed` valorizzato solo in modalità competitiva, gestione esplicita del duello «aperto» (score 0), replay equo per duelli e tornei, conferma uscita.
+  - **Navigazione, stato e UI/UX (`C17`, `C18`, `C19`, `U1`–`U16`, `U20`, `U21`)**: `MaterialExpressiveTheme` + `MotionScheme.expressive()`, morph `MaterialShapes`, `ShortNavigationBar` / `WideNavigationRail`, contrasto `onAccent` in tema scuro, pulizia gergo tecnico, `asUiStateFlow` deduplicato nel ViewModel.
+  - **Build e privacy (`B1`, `B2`, `B3`, `B4`, `S1`, `S2`, `S3`, `S4`, `S5`)**: Gradle Wrapper, Compose BOM 2026.11 (Material 3 1.5, compileSdk 37), R8 in release, CI con test bloccanti, rimosso PIN finto e nome dal prompt AI, `.gitignore` per `google-services.json`, regole di backup esplicite.
+- **`aff79c7`** (6 miglioramenti ad alto impatto):
+  - **Sync locale → cloud (`F3`)**: dialogo e importazione `importLocalProgress` quando un utente offline accede con Google.
+  - **Sfida lampo con timer reale 60s (`U17`)**: countdown effettivo per la modalità micro-sessione.
+  - **Normalizzazione punteggi 0–1000 (`A1`, `F6`)**: `ScoreNormalizer` su tutti i 17 giochi (`A3` riallineato).
+  - **Sicurezza Firestore (`firestore.rules`)**: regole rafforzate con validazione campi/range (7/7 test emulatore superati).
+  - **Coach AI & App Check (`S6`, `S7`)**: modelli aggiornati (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, timeout 15s) e nota di configurazione Play Integrity.
+  - **Localizzazione inglese (`U22`, `F10`)**: aggiunta base `values-en/strings.xml`.
+- **`bf56bb3`** (spiegazioni puzzle a ritmo utente):
+  - Scheda condivisa `ExplanationFeedbackCard` con pulsante «Continua» / «Vedi risultati» in *Matrici Astratte*, *Sequenze Nascoste*, *Piegamento 3D* e *Bussola Empatica*.
+- **Batch attuale** (launcher Android, tema dinamico e riepilogo domenicale):
+  - **App Shortcuts (`F4`)**: scorciatoie statiche `xml/shortcuts.xml` (*Rituale di oggi*, *Sfida lampo*, *Torneo*) collegate a `MainActivity`.
+  - **Tema dinamico Material You (`F5`)**: toggle Android 12+ (`useDynamicColor`) in `GlobalThemeManager`, `Theme.kt` e `ProfileScreen.kt` (locale al dispositivo, compatibile con le regole Firestore).
+  - **Widget modernizzato con colori dinamici (`F9`, `C12`)**: palette `values-v31` / `values-night-v31` + fallback chiaro/scuro, pill CTA, indicatori `●`/`○` e `ProgressBar` degli anelli.
+  - **Riepilogo settimanale domenicale (`F2`)**: `WeeklyStoryWorker` via WorkManager (domenica ore 18:00) basato su `WeeklyStoryEngine`, sincronizzato con le preferenze promemoria e apertura diretta del tab *Progressi*.
 
 ### Verifica
-- `./gradlew :app:testDebugUnitTest`: 42/42 test superati (12 nuovi in `ProgressionCalculatorTest`).
-- Emulatore (API 36): accesso offline, Home, Esercizi, Risultati, due partite complete, sblocco livello, badge, persistenza dopo kill del processo, dialogo di uscita, tema scuro. Nessun crash nel logcat.
+- Test unitari JUnit + Robolectric (`./gradlew :app:testDebugUnitTest`) e build debug (`./gradlew :app:assembleDebug`) eseguiti e verdi in CI (GitHub Actions `AllenaMente-Debug-APK`).
+- Regole Firestore validate sull'emulatore (7/7 test passati in `aff79c7`).
 
-### Ancora aperto
-- Non verificabile senza un vero `google-services.json`: accesso Google, sync Firestore, Coach AI, App Check (i file placeholder locali non sono tracciati).
-- Restano da rifinire con lo stesso linguaggio M3E: le singole board dei 17 giochi, il catalogo (etichetta "bonus premium", icone deprecate) e le impostazioni.
-- La sfida "aperta" (link senza punteggio) va gestita esplicitamente in Home/Partita: ora il punteggio 0 non va trattato come "Hai vinto".
+### Ancora aperto / Miglioramenti futuri
+- **Verifiche con credenziali reali**: test end-to-end su dispositivo fisico di Google Sign-In, sync Firestore, Coach AI e App Check Play Integrity (richiedono il vero `google-services.json` non tracciato in git).
+- **Bilanciamento pilastro Empatia (`A2`, `F7`)**: aggiungere 1–2 nuovi esercizi di Empatia per pareggiare la varietà degli altri pilastri.
+- **Accessibilità avanzata (`U18`, `F8`)**: modalità dedicata daltonici/alto contrasto con indicatori iconografici ✓/✗ uniformi su tutte le 17 board di gioco.
+- **Backup/ripristino locale (`F12`)**: import JSON in modalità offline (attualmente è presente l'export JSON).
+- **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose in `strings.xml`.
+- **Polish secondario**: sostituire `rememberModalBottomSheetState` deprecato in `TrainScreen.kt` e verificare eventuali micro-refusi M3E sulle singole board di gioco.

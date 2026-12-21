@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
@@ -11,6 +12,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -126,6 +129,7 @@ fun AllenaMenteTheme(
     appTheme: AppTheme = AppTheme.ZEN_PEBBLE,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     preset: GenerationalPreset = GenerationalPreset.STANDARD,
+    useDynamicColor: Boolean = false,
     themeManager: GlobalThemeManager? = null,
     content: @Composable () -> Unit
 ) {
@@ -145,7 +149,13 @@ fun AllenaMenteTheme(
 
     // Expressive motion = spring physics with overshoot; standard (no bounce) when motion is reduced.
     val motionScheme = if (reduceMotion) MotionScheme.standard() else MotionScheme.expressive()
-    val targetScheme = remember(appTheme, isDark) { colorSchemeFor(appTheme, isDark) }
+    val targetScheme = remember(appTheme, isDark, useDynamicColor, context) {
+        if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            colorSchemeFor(appTheme, isDark)
+        }
+    }
     val colorScheme = animateScheme(targetScheme, motionScheme.slowEffectsSpec())
     val pillarColors = if (isDark) DarkPillarColors else LightPillarColors
 

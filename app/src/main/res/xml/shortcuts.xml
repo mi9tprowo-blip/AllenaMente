@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="daily_ritual"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_allenamente"
+        android:shortcutShortLabel="@string/shortcut_daily_short"
+        android:shortcutLongLabel="@string/shortcut_daily_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.allenamente.nqvtxr"
+            android:targetClass="com.example.MainActivity">
+            <extra android:name="com.example.EXTRA_OPEN_DAILY_CIRCUIT" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="micro_spark"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_allenamente"
+        android:shortcutShortLabel="@string/shortcut_spark_short"
+        android:shortcutLongLabel="@string/shortcut_spark_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.allenamente.nqvtxr"
+            android:targetClass="com.example.MainActivity">
+            <extra android:name="com.example.EXTRA_LAUNCH_MICRO_SPARK" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="weekly_tournament"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_allenamente"
+        android:shortcutShortLabel="@string/shortcut_tournament_short"
+        android:shortcutLongLabel="@string/shortcut_tournament_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.allenamente.nqvtxr"
+            android:targetClass="com.example.MainActivity">
+            <extra android:name="com.example.EXTRA_OPEN_TOURNAMENT" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>
