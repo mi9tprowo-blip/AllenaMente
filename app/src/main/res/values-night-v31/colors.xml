@@ -7,5 +7,5 @@
     <color name="widget_text_secondary">@android:color/system_neutral2_200</color>
     <color name="widget_cta_bg">@android:color/system_accent1_200</color>
     <color name="widget_cta_text">@android:color/system_accent1_900</color>
-    <color name="widget_dot_idle">@android:color/system_neutral2_700</color>
+    <color name="widget_dot_idle">@android:color/system_neutral2_600</color>
 </resources>

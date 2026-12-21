@@ -198,17 +198,23 @@ class MainActivity : ComponentActivity() {
             val sparkGame = intent.getStringExtra(AllenaMenteMicroSparkWidget.EXTRA_MICRO_SPARK_GAME_ID)
                 ?: AllenaMenteMicroSparkWidget.dailySparkForToday().first
             pendingMicroSparkGameId = sparkGame
+            intent.removeExtra(AllenaMenteMicroSparkWidget.EXTRA_LAUNCH_MICRO_SPARK)
+            intent.removeExtra(AllenaMenteMicroSparkWidget.EXTRA_MICRO_SPARK_GAME_ID)
         }
         if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT, false) ||
             intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT_SHORTCUT, false)
         ) {
             pendingOpenDailyCircuit = true
+            intent.removeExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT)
+            intent.removeExtra(ReminderHelper.EXTRA_OPEN_DAILY_CIRCUIT_SHORTCUT)
         }
         if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_TOURNAMENT, false)) {
             pendingOpenTournament = true
+            intent.removeExtra(ReminderHelper.EXTRA_OPEN_TOURNAMENT)
         }
         if (intent.getBooleanExtra(ReminderHelper.EXTRA_OPEN_WEEKLY_STORY, false)) {
             pendingOpenWeeklyStory = true
+            intent.removeExtra(ReminderHelper.EXTRA_OPEN_WEEKLY_STORY)
         }
     }
 }
@@ -460,7 +466,7 @@ private fun AuthenticatedAllenaMenteShell(
     var showTutorial by remember { mutableStateOf(false) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showRecoveryDialog by remember { mutableStateOf(false) }
-    var showWeeklyTournamentSheet by remember { mutableStateOf(false) }
+    var showWeeklyTournamentSheet by rememberSaveable { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -494,12 +500,25 @@ private fun AuthenticatedAllenaMenteShell(
     }
 
     // Passive Firestore backfill for any milestones already achieved by the user
+    // and keep a lightweight weekly summary snapshot ready for cloud users on Sunday.
     LaunchedEffect(profileUi, sessionsUi, dailyStatsUi, badgesUi) {
         if (profileUi is UiState.Success &&
             sessionsUi is UiState.Success &&
             dailyStatsUi is UiState.Success &&
             badgesUi is UiState.Success
         ) {
+            val story = com.example.engine.WeeklyStoryEngine.generate(
+                profile = profile,
+                sessions = sessions,
+                dailyStats = dailyStats,
+                balanceIndex = balanceInsight.balanceIndex
+            )
+            ReminderHelper.syncWeeklySummarySnapshot(
+                context = context,
+                headline = story.headlineIt,
+                narrative = story.narrativeIt,
+                sessionsThisWeek = story.sessionsThisWeek
+            )
             viewModel.syncMilestoneBadges(
                 profile = profile,
                 sessions = sessions,

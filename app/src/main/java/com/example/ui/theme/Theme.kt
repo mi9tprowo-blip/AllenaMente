@@ -141,11 +141,26 @@ fun AllenaMenteTheme(
     }
 
     val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val reduceMotionState = remember(context) {
+        androidx.compose.runtime.mutableStateOf(
+            runCatching {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            }.getOrDefault(false)
+        )
     }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                reduceMotionState.value = runCatching {
+                    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                }.getOrDefault(false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val reduceMotion = reduceMotionState.value
 
     // Expressive motion = spring physics with overshoot; standard (no bounce) when motion is reduced.
     val motionScheme = if (reduceMotion) MotionScheme.standard() else MotionScheme.expressive()
@@ -160,17 +175,19 @@ fun AllenaMenteTheme(
     val pillarColors = if (isDark) DarkPillarColors else LightPillarColors
 
     val brutal = appTheme == AppTheme.NEO_BRUTALIST
-    val styleTokens = AllenaMenteStyleTokens(
-        theme = appTheme,
-        themeMode = themeMode,
-        isDark = isDark,
-        cardCornerRadius = if (brutal) 12.dp else 28.dp,
-        // Expressive surfaces rely on tonal containers, not outlines. Borders stay only where
-        // they carry meaning: Neo-Brutalist style and the high-contrast Senior preset.
-        cardBorderWidth = if (brutal || preset.highContrastBorders) 2.dp else 0.dp,
-        nightCalmAudio = isDark || appTheme == AppTheme.OBSIDIAN_DARK,
-        preset = preset
-    )
+    val styleTokens = remember(appTheme, themeMode, isDark, preset, brutal) {
+        AllenaMenteStyleTokens(
+            theme = appTheme,
+            themeMode = themeMode,
+            isDark = isDark,
+            cardCornerRadius = if (brutal) 12.dp else 28.dp,
+            // Expressive surfaces rely on tonal containers, not outlines. Borders stay only where
+            // they carry meaning: Neo-Brutalist style and the high-contrast Senior preset.
+            cardBorderWidth = if (brutal || preset.highContrastBorders) 2.dp else 0.dp,
+            nightCalmAudio = isDark || appTheme == AppTheme.OBSIDIAN_DARK,
+            preset = preset
+        )
+    }
 
     val typography = remember(preset.fontScale) { scaledAllenaMenteTypography(preset.fontScale) }
     val shapes = remember(appTheme) { expressiveShapes(appTheme) }

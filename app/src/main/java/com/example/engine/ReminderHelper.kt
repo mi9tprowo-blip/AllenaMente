@@ -19,6 +19,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -43,6 +45,7 @@ object ReminderHelper {
     const val EXTRA_OPEN_TOURNAMENT = "com.example.EXTRA_OPEN_TOURNAMENT"
     const val EXTRA_OPEN_WEEKLY_STORY = "com.example.EXTRA_OPEN_WEEKLY_STORY"
     const val CHANNEL_ID = "allenamente_daily_reminder"
+    const val WEEKLY_CHANNEL_ID = "allenamente_weekly_summary"
 
     private const val NOTIFICATION_ID_CONFIRMATION = 1042
     private const val NOTIFICATION_ID_DAILY_NUDGE = 1043
@@ -58,6 +61,9 @@ object ReminderHelper {
     private const val KEY_DISPLAY_NAME = "reminder_display_name"
     private const val KEY_CURRENT_STREAK = "reminder_current_streak"
     private const val KEY_SCHEDULED_SIGNATURE = "reminder_scheduled_signature"
+    private const val KEY_WEEKLY_HEADLINE = "weekly_story_headline"
+    private const val KEY_WEEKLY_NARRATIVE = "weekly_story_narrative"
+    private const val KEY_WEEKLY_SESSIONS = "weekly_story_sessions"
 
     val PRESET_TIMES: List<Pair<Int, Int>> = listOf(
         8 to 30,
@@ -98,6 +104,7 @@ object ReminderHelper {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Promemoria AllenaMente",
@@ -106,8 +113,16 @@ object ReminderHelper {
                 description = "Promemoria quotidiano per il circuito cognitivo di 3 minuti."
                 enableVibration(true)
             }
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val weeklyChannel = NotificationChannel(
+                WEEKLY_CHANNEL_ID,
+                "Riepilogo settimanale",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Storia della settimana ogni domenica sera."
+                enableVibration(false)
+            }
             nm.createNotificationChannel(channel)
+            nm.createNotificationChannel(weeklyChannel)
         }
     }
 
@@ -242,7 +257,25 @@ object ReminderHelper {
         return (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
     }
 
-    fun scheduleWeeklySummary(context: Context) {
+    fun syncWeeklySummarySnapshot(
+        context: Context,
+        headline: String,
+        narrative: String,
+        sessionsThisWeek: Int
+    ) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_WEEKLY_HEADLINE, headline)
+            .putString(KEY_WEEKLY_NARRATIVE, narrative)
+            .putInt(KEY_WEEKLY_SESSIONS, sessionsThisWeek.coerceAtLeast(0))
+            .apply()
+    }
+
+    fun scheduleWeeklySummary(
+        context: Context,
+        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP
+    ) {
         val appContext = context.applicationContext
         ensureChannel(appContext)
         val initialDelayMs = computeNextSundayDelayMs()
@@ -258,7 +291,7 @@ object ReminderHelper {
         runCatching {
             WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
                 WEEKLY_UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                policy,
                 request
             )
         }
@@ -383,26 +416,40 @@ object ReminderHelper {
         if (!hasNotificationPermission(context)) return false
         return try {
             ensureChannel(context)
-            val snapshot = com.example.data.local.LocalProgressStore(context).load()
-            val profile = snapshot.profile ?: com.example.data.model.UserProfile()
-            val balance = CognitiveBalanceEngine.evaluate(
-                profile = profile,
-                recentSessions = snapshot.sessions,
-                todayStat = snapshot.dailyStats.firstOrNull { it.dateKey == ProgressionCalculator.dateKey() },
-                todayDateKey = ProgressionCalculator.dateKey()
-            ).balanceIndex
-            val story = WeeklyStoryEngine.generate(
-                profile = profile,
-                sessions = snapshot.sessions,
-                dailyStats = snapshot.dailyStats,
-                balanceIndex = balance
-            )
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val cachedHeadline = prefs.getString(KEY_WEEKLY_HEADLINE, null)
+            val cachedNarrative = prefs.getString(KEY_WEEKLY_NARRATIVE, null)
+            val cachedSessions = prefs.getInt(KEY_WEEKLY_SESSIONS, 0)
+
+            val (headline, narrative, sessionsCount) = if (!cachedHeadline.isNullOrBlank() && !cachedNarrative.isNullOrBlank() && cachedSessions > 0) {
+                Triple(cachedHeadline, cachedNarrative, cachedSessions)
+            } else {
+                val todayKey = ProgressionCalculator.dateKey()
+                val snapshot = com.example.data.local.LocalProgressStore(context).load()
+                val profile = snapshot.profile ?: com.example.data.model.UserProfile()
+                val balance = CognitiveBalanceEngine.evaluate(
+                    profile = profile,
+                    recentSessions = snapshot.sessions,
+                    todayStat = snapshot.dailyStats.firstOrNull { it.dateKey == todayKey },
+                    todayDateKey = todayKey
+                ).balanceIndex
+                val story = WeeklyStoryEngine.generate(
+                    profile = profile,
+                    sessions = snapshot.sessions,
+                    dailyStats = snapshot.dailyStats,
+                    balanceIndex = balance
+                )
+                Triple(story.headlineIt, story.narrativeIt, story.sessionsThisWeek)
+            }
+
+            if (sessionsCount <= 0) return false
+
             val launchIntent = launchWeeklyStoryPendingIntent(context)
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            val notification = NotificationCompat.Builder(context, WEEKLY_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_allenamente)
-                .setContentTitle(story.headlineIt)
-                .setContentText(story.narrativeIt)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(story.narrativeIt))
+                .setContentTitle(headline)
+                .setContentText(narrative)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(narrative))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(launchIntent)
@@ -461,8 +508,8 @@ class WeeklyStoryWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         ReminderHelper.showWeeklySummaryNotification(applicationContext)
-        return Result.success()
+        Result.success()
     }
 }

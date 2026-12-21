@@ -173,11 +173,16 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
   - **Localizzazione inglese (`U22`, `F10`)**: aggiunta base `values-en/strings.xml`.
 - **`bf56bb3`** (spiegazioni puzzle a ritmo utente):
   - Scheda condivisa `ExplanationFeedbackCard` con pulsante «Continua» / «Vedi risultati» in *Matrici Astratte*, *Sequenze Nascoste*, *Piegamento 3D* e *Bussola Empatica*.
-- **Batch attuale** (launcher Android, tema dinamico e riepilogo domenicale):
-  - **App Shortcuts (`F4`)**: scorciatoie statiche `xml/shortcuts.xml` (*Rituale di oggi*, *Sfida lampo*, *Torneo*) collegate a `MainActivity`.
+- **Batch `ec95ed2`** (launcher Android, tema dinamico e riepilogo domenicale):
+  - **App Shortcuts (`F4`, implementazione statica XML)**: scorciatoie statiche `xml/shortcuts.xml` (*Rituale di oggi*, *Sfida lampo*, *Torneo*) collegate a `MainActivity` (al posto di shortcut dinamiche a runtime, poiché le 3 voci sono stabili).
   - **Tema dinamico Material You (`F5`)**: toggle Android 12+ (`useDynamicColor`) in `GlobalThemeManager`, `Theme.kt` e `ProfileScreen.kt` (locale al dispositivo, compatibile con le regole Firestore).
-  - **Widget modernizzato con colori dinamici (`F9`, `C12`)**: palette `values-v31` / `values-night-v31` + fallback chiaro/scuro, pill CTA, indicatori `●`/`○` e `ProgressBar` degli anelli.
+  - **Widget modernizzato con colori dinamici (`F9`, `C12`, deviazione intenzionale da Glance)**: implementato con `AppWidgetProvider` + `RemoteViews` XML e palette `values-v31` / `values-night-v31` (evita dipendenze Glance alpha) + fallback chiaro/scuro, CTA pill, indicatori `●`/`○` e `ProgressBar` degli anelli.
   - **Riepilogo settimanale domenicale (`F2`)**: `WeeklyStoryWorker` via WorkManager (domenica ore 18:00) basato su `WeeklyStoryEngine`, sincronizzato con le preferenze promemoria e apertura diretta del tab *Progressi*.
+- **Batch post-audit** (fix da `2026-12-21_AUDIT_REPORT.md`):
+  - **Intent & rotazione (`MainActivity.kt`)**: pulizia degli extra consumati con `removeExtra(...)` e `rememberSaveable` per `showWeeklyTournamentSheet`.
+  - **Worker settimanale cloud-ready (`ReminderHelper.kt`)**: canale di notifica dedicato `WEEKLY_CHANNEL_ID`, snapshot leggero sincronizzato da `MainActivity` (funziona anche per utenti Google Cloud), skip silenzioso se `sessionsThisWeek == 0`, `withContext(Dispatchers.IO)` in `WeeklyStoryWorker`, singola chiamata `dateKey()` e `ExistingPeriodicWorkPolicy.KEEP` per non resettare la domenica quando si cambia l'ora del promemoria giornaliero.
+  - **Tema & Compose (`GlobalThemeManager.kt`, `Theme.kt`, `ProfileScreen.kt`)**: disattivazione atomica di `useDynamicColor` dentro `setAppTheme`, `styleTokens` memoizzato con `remember`, aggiornamento `reduceMotion` su `ON_RESUME`, `AnimatedVisibility` sul `Check` del tema selezionato e semantica `Role.Switch` + `stateDescription` su `ToggleRow`.
+  - **Widget a11y, preview & i18n**: `importantForAccessibility="no"` sui simboli `●`/`○` e sulla `ProgressBar`, CTA con `minHeight="40dp"`, `android:previewLayout`, contrasto dark `system_neutral2_600` per `widget_dot_idle` e stringhe del widget localizzate in IT/EN.
 
 ### Verifica
 - Test unitari JUnit + Robolectric (`./gradlew :app:testDebugUnitTest`) e build debug (`./gradlew :app:assembleDebug`) eseguiti e verdi in CI (GitHub Actions `AllenaMente-Debug-APK`).
@@ -188,5 +193,5 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
 - **Bilanciamento pilastro Empatia (`A2`, `F7`)**: aggiungere 1–2 nuovi esercizi di Empatia per pareggiare la varietà degli altri pilastri.
 - **Accessibilità avanzata (`U18`, `F8`)**: modalità dedicata daltonici/alto contrasto con indicatori iconografici ✓/✗ uniformi su tutte le 17 board di gioco.
 - **Backup/ripristino locale (`F12`)**: import JSON in modalità offline (attualmente è presente l'export JSON).
-- **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose in `strings.xml`.
-- **Polish secondario**: sostituire `rememberModalBottomSheetState` deprecato in `TrainScreen.kt` e verificare eventuali micro-refusi M3E sulle singole board di gioco.
+- **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose, da `ReminderHelper.kt` e da `WeeklyStoryEngine.kt` in `strings.xml`.
+- **Polish secondario**: sostituire `rememberModalBottomSheetState` deprecato in `TrainScreen.kt` e aggiungere 3 icone adattive dedicate per le scorciatoie in `shortcuts.xml`.

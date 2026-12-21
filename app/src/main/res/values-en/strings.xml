@@ -88,4 +88,9 @@
     <string name="shortcut_tournament_long">Weekly tournament</string>
     <string name="dynamic_color_title">Wallpaper colors</string>
     <string name="dynamic_color_subtitle">Adapt palette to system colors (Material You)</string>
+    <string name="widget_rings_default">Rings 0/4 · Streak 0d</string>
+    <string name="widget_rings_status_fmt">Rings %1$d/4 · Streak %2$dd</string>
+    <string name="widget_spark_default_title">Quick spark · 60 s</string>
+    <string name="widget_spark_default_subtitle">Train your mind in under a minute.</string>
+    <string name="widget_spark_cta">Start spark →</string>
 </resources>

@@ -88,4 +88,9 @@
     <string name="shortcut_tournament_long">Torneo settimanale</string>
     <string name="dynamic_color_title">Colori dello sfondo</string>
     <string name="dynamic_color_subtitle">Adatta la palette ai colori di sistema (Material You)</string>
+    <string name="widget_rings_default">Anelli 0/4 · Serie 0gg</string>
+    <string name="widget_rings_status_fmt">Anelli %1$d/4 · Serie %2$dgg</string>
+    <string name="widget_spark_default_title">Sfida lampo · 60 s</string>
+    <string name="widget_spark_default_subtitle">Allena la mente in meno di un minuto.</string>
+    <string name="widget_spark_cta">Avvia lampo →</string>
 </resources>

@@ -108,7 +108,7 @@ class AllenaMenteMicroSparkWidget : AppWidgetProvider() {
                 repeat((4 - rings.coerceIn(0, 4)).coerceAtLeast(0)) { append('○') }
             }
             val views = RemoteViews(context.packageName, R.layout.widget_micro_spark).apply {
-                setTextViewText(R.id.widget_rings_status, "Anelli $rings/4 · Serie ${streak}gg")
+                setTextViewText(R.id.widget_rings_status, context.getString(R.string.widget_rings_status_fmt, rings, streak))
                 setTextViewText(R.id.widget_rings_dots, dots)
                 setProgressBar(R.id.widget_rings_progress, 4, rings.coerceIn(0, 4), false)
                 setTextViewText(R.id.widget_spark_title, title)

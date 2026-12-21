@@ -12,6 +12,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -244,11 +247,16 @@ fun ProfileScreen(
                             GroupedListItem(
                                 index = i, count = themes.size, headline = theme.labelIt, supporting = theme.subtitleIt,
                                 containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                trailing = { if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selezionato") },
-                                onClick = {
-                                    if (useDynamicColor) onToggleDynamicColor(false)
-                                    onSelectTheme(theme)
+                                trailing = {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = selected,
+                                        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec())
+                                    ) {
+                                        Icon(Icons.Rounded.Check, contentDescription = "Selezionato")
+                                    }
                                 },
+                                onClick = { onSelectTheme(theme) },
                                 modifier = Modifier.testTag("theme_option_${theme.name}")
                             )
                         }
@@ -404,7 +412,11 @@ private fun ToggleRow(
         index = index, count = count, headline = title, supporting = subtitle,
         leading = { ListIcon(icon) },
         trailing = { Switch(checked = checked, onCheckedChange = null, modifier = if (tag != null) Modifier.testTag(tag) else Modifier) },
-        onClick = { onCheckedChange(!checked) }
+        onClick = { onCheckedChange(!checked) },
+        modifier = Modifier.semantics {
+            role = androidx.compose.ui.semantics.Role.Switch
+            stateDescription = if (checked) "Attivo" else "Disattivo"
+        }
     )
 }
 

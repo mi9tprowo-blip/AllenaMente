@@ -108,7 +108,9 @@ class GlobalThemeManager(context: Context) {
     }
 
     fun setAppTheme(theme: AppTheme, autoSwitchDarkIfObsidian: Boolean = true) {
-        val editor = prefs.edit().putString(KEY_APP_THEME, theme.name)
+        val editor = prefs.edit()
+            .putString(KEY_APP_THEME, theme.name)
+            .putBoolean(KEY_DYNAMIC_COLOR, false)
         val nextMode = if (autoSwitchDarkIfObsidian && theme == AppTheme.OBSIDIAN_DARK) {
             editor.putString(KEY_THEME_MODE, ThemeMode.DARK.name)
             ThemeMode.DARK
@@ -116,7 +118,7 @@ class GlobalThemeManager(context: Context) {
             _state.value.themeMode
         }
         editor.apply()
-        _state.update { it.copy(appTheme = theme, themeMode = nextMode) }
+        _state.update { it.copy(appTheme = theme, themeMode = nextMode, useDynamicColor = false) }
     }
 
     fun setUseDynamicColor(enabled: Boolean) {

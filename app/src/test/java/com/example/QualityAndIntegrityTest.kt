@@ -224,4 +224,16 @@ class QualityAndIntegrityTest {
         val enabled = initial.copy(useDynamicColor = true)
         assertTrue(enabled.useDynamicColor)
     }
+
+    @Test
+    fun `GlobalThemeManager setAppTheme atomically disables useDynamicColor`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val manager = com.example.ui.theme.GlobalThemeManager(ctx)
+        manager.setUseDynamicColor(true)
+        assertTrue(manager.state.value.useDynamicColor)
+
+        manager.setAppTheme(com.example.data.model.AppTheme.OBSIDIAN_DARK)
+        assertFalse(manager.state.value.useDynamicColor)
+        assertEquals(com.example.data.model.AppTheme.OBSIDIAN_DARK, manager.state.value.appTheme)
+    }
 }
