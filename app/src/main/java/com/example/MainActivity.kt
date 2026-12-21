@@ -891,13 +891,13 @@ private fun AuthenticatedAllenaMenteShell(
                         AnimatedContent(
                             targetState = selectedTab,
                             transitionSpec = {
-                                // Shared-axis X driven by the expressive spring motion scheme.
+                                // Lightweight shared-axis X driven by the expressive spring motion scheme.
                                 val direction = if (targetState > initialState) 1 else -1
-                                (fadeIn(motion.defaultEffectsSpec()) +
-                                    slideInHorizontally(motion.defaultSpatialSpec()) { it / 8 * direction })
+                                (fadeIn(motion.fastEffectsSpec()) +
+                                    slideInHorizontally(motion.fastSpatialSpec()) { it / 16 * direction })
                                     .togetherWith(
                                         fadeOut(motion.fastEffectsSpec()) +
-                                            slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 8 * direction }
+                                            slideOutHorizontally(motion.fastSpatialSpec()) { -it / 16 * direction }
                                     )
                             },
                             label = "main_tab_shared_axis"

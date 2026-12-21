@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,10 +69,14 @@ fun pillarIcon(pillar: CognitivePillar): ImageVector = when (pillar) {
     CognitivePillar.EMPATHY -> Icons.Rounded.Favorite
 }
 
+private val staticPolygonShapeCache = java.util.WeakHashMap<RoundedPolygon, Shape>()
+
 /** Static outline of a Material 3 Expressive polygon (e.g. [MaterialShapes.Cookie9Sided]). */
 @Composable
 fun rememberPolygonShape(polygon: RoundedPolygon): Shape =
-    remember(polygon) { MorphShape(Morph(polygon, polygon), 0f) }
+    remember(polygon) {
+        staticPolygonShapeCache.getOrPut(polygon) { MorphShape(Morph(polygon, polygon), 0f) }
+    }
 
 /** Readable content colour for a solid pillar/accent container. */
 fun onAccent(accent: Color): Color = if (accent.luminance() > 0.45f) Color(0xFF1B1B1F) else Color.White
@@ -197,14 +203,43 @@ fun GroupedListItem(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     onClick: (() -> Unit)? = null
 ) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = com.example.ui.theme.LocalReduceMotion.current
+    val pressScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (onClick != null && pressed && !reduceMotion) 0.98f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "list_item_press_scale"
+    )
     Surface(
         shape = groupedItemShape(index, count),
         color = containerColor,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null && !reduceMotion) {
+                    Modifier.graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             modifier = Modifier
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onClick
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)

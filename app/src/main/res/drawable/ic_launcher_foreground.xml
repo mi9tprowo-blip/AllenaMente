@@ -1,8 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_allenamente_emblem"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- AllenaMente 4-pillar geometric emblem centered within the 66dp adaptive safe zone -->
+    <!-- Top: Logica (Amber Gold) -->
+    <path
+        android:fillColor="#FFFBBF24"
+        android:pathData="M54,28C57.5,28 60.5,32.5 60.5,37.5C60.5,42.5 57.5,46.5 54,48C50.5,46.5 47.5,42.5 47.5,37.5C47.5,32.5 50.5,28 54,28Z" />
+    <!-- Right: Memoria (Mint Teal) -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M80,54C80,57.5 75.5,60.5 70.5,60.5C65.5,60.5 61.5,57.5 60,54C61.5,50.5 65.5,47.5 70.5,47.5C75.5,47.5 80,50.5 80,54Z" />
+    <!-- Bottom: Riflessi (Coral Rose) -->
+    <path
+        android:fillColor="#FFFB7185"
+        android:pathData="M54,80C50.5,80 47.5,75.5 47.5,70.5C47.5,65.5 50.5,61.5 54,60C57.5,61.5 60.5,65.5 60.5,70.5C60.5,75.5 57.5,80 54,80Z" />
+    <!-- Left: Empatia (Soft Indigo) -->
+    <path
+        android:fillColor="#FF818CF8"
+        android:pathData="M28,54C28,50.5 32.5,47.5 37.5,47.5C42.5,47.5 46.5,50.5 48,54C46.5,57.5 42.5,60.5 37.5,60.5C32.5,60.5 28,57.5 28,54Z" />
+    <!-- Subtle linking ring for visual unity -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,36A18,18 0 1,1 53.99,36Z"
+        android:strokeAlpha="0.28"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6" />
+    <!-- Center: Luminous 4-point Mind Spark -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,45.5C54.9,50.4 57.6,53.1 62.5,54C57.6,54.9 54.9,57.6 54,62.5C53.1,57.6 50.4,54.9 45.5,54C50.4,53.1 53.1,50.4 54,45.5Z" />
+</vector>

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -222,29 +223,63 @@ private fun RitualHeroCard(
     onSelectEnergyCheckIn: (EnergyCheckIn) -> Unit,
     onStart: () -> Unit
 ) {
+    val startColor = MaterialTheme.colorScheme.primaryContainer
+    val endColor = androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.primaryContainer,
+        MaterialTheme.colorScheme.secondaryContainer,
+        0.55f
+    )
+    val heroBrush = androidx.compose.runtime.remember(startColor, endColor) {
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(startColor, endColor)
+        )
+    }
     Card(
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth().testTag("today_ritual_card")
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today_ritual_card")
     ) {
         Column(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(heroBrush)
+                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Allenamento di oggi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-                AnimatedContent(targetState = energyCheckIn, label = "ritual_title") { slot ->
-                    Text(
-                        text = if (ringsDone >= 4) "Hai allenato tutti e 4 i pilastri" else slot.subtitleIt.substringBefore(" ("),
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Allenamento di oggi",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+                        ) {
+                            Text(
+                                text = "$ringsDone/4",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    AnimatedContent(targetState = energyCheckIn, label = "ritual_title") { slot ->
+                        Text(
+                            text = if (ringsDone >= 4) "Hai allenato tutti e 4 i pilastri" else slot.subtitleIt.substringBefore(" ("),
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
-            }
 
             // Connected button group (M3 Expressive): pick the moment in one tap.
             Row(

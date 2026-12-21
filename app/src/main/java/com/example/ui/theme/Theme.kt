@@ -83,44 +83,21 @@ fun expressiveShapes(appTheme: AppTheme): Shapes {
 private fun animateScheme(target: ColorScheme, spec: AnimationSpec<Color>): ColorScheme {
     @Composable
     fun Color.anim(label: String): Color = animateColorAsState(this, spec, label = label).value
-    // Every role is animated so a theme switch cross-fades uniformly (before, only 15 of ~36
-    // roles were animated and the rest snapped).
+    // Animate the 12 core visible roles to keep theme transitions silky without 35 simultaneous
+    // per-frame State invalidations across the entire Compose tree.
     return target.copy(
         primary = target.primary.anim("primary"),
         onPrimary = target.onPrimary.anim("onPrimary"),
         primaryContainer = target.primaryContainer.anim("primaryContainer"),
         onPrimaryContainer = target.onPrimaryContainer.anim("onPrimaryContainer"),
-        inversePrimary = target.inversePrimary.anim("inversePrimary"),
-        secondary = target.secondary.anim("secondary"),
-        onSecondary = target.onSecondary.anim("onSecondary"),
         secondaryContainer = target.secondaryContainer.anim("secondaryContainer"),
         onSecondaryContainer = target.onSecondaryContainer.anim("onSecondaryContainer"),
-        tertiary = target.tertiary.anim("tertiary"),
-        onTertiary = target.onTertiary.anim("onTertiary"),
-        tertiaryContainer = target.tertiaryContainer.anim("tertiaryContainer"),
-        onTertiaryContainer = target.onTertiaryContainer.anim("onTertiaryContainer"),
         background = target.background.anim("background"),
         onBackground = target.onBackground.anim("onBackground"),
         surface = target.surface.anim("surface"),
         onSurface = target.onSurface.anim("onSurface"),
-        surfaceVariant = target.surfaceVariant.anim("surfaceVariant"),
-        onSurfaceVariant = target.onSurfaceVariant.anim("onSurfaceVariant"),
-        surfaceTint = target.surfaceTint.anim("surfaceTint"),
-        inverseSurface = target.inverseSurface.anim("inverseSurface"),
-        inverseOnSurface = target.inverseOnSurface.anim("inverseOnSurface"),
-        error = target.error.anim("error"),
-        onError = target.onError.anim("onError"),
-        errorContainer = target.errorContainer.anim("errorContainer"),
-        onErrorContainer = target.onErrorContainer.anim("onErrorContainer"),
-        outline = target.outline.anim("outline"),
-        outlineVariant = target.outlineVariant.anim("outlineVariant"),
-        surfaceBright = target.surfaceBright.anim("surfaceBright"),
-        surfaceDim = target.surfaceDim.anim("surfaceDim"),
         surfaceContainer = target.surfaceContainer.anim("surfaceContainer"),
-        surfaceContainerHigh = target.surfaceContainerHigh.anim("surfaceContainerHigh"),
-        surfaceContainerHighest = target.surfaceContainerHighest.anim("surfaceContainerHighest"),
-        surfaceContainerLow = target.surfaceContainerLow.anim("surfaceContainerLow"),
-        surfaceContainerLowest = target.surfaceContainerLowest.anim("surfaceContainerLowest")
+        surfaceContainerHigh = target.surfaceContainerHigh.anim("surfaceContainerHigh")
     )
 }
 

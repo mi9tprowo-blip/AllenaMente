@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean monochrome silhouette for Android 13+ themed icons -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,28C57.5,28 60.5,32.5 60.5,37.5C60.5,42.5 57.5,46.5 54,48C50.5,46.5 47.5,42.5 47.5,37.5C47.5,32.5 50.5,28 54,28Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M80,54C80,57.5 75.5,60.5 70.5,60.5C65.5,60.5 61.5,57.5 60,54C61.5,50.5 65.5,47.5 70.5,47.5C75.5,47.5 80,50.5 80,54Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,80C50.5,80 47.5,75.5 47.5,70.5C47.5,65.5 50.5,61.5 54,60C57.5,61.5 60.5,65.5 60.5,70.5C60.5,75.5 57.5,80 54,80Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M28,54C28,50.5 32.5,47.5 37.5,47.5C42.5,47.5 46.5,50.5 48,54C46.5,57.5 42.5,60.5 37.5,60.5C32.5,60.5 28,57.5 28,54Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,46.5C54.8,50.7 57.3,53.2 61.5,54C57.3,54.8 54.8,57.3 54,61.5C53.2,57.3 50.7,54.8 46.5,54C50.7,53.2 53.2,50.7 54,46.5Z" />
+</vector>
