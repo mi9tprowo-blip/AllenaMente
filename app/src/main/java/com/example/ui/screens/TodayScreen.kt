@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -141,11 +146,21 @@ fun TodayScreen(
         }
         if (contextual != null) item(key = "context") { contextual() }
 
+        item(key = "bento") {
+            PillarBentoGrid(
+                todayStat = todayStat,
+                onLaunchPillar = { pillar ->
+                    val candidate = com.example.data.model.GAMES_CATALOG.firstOrNull { it.pillar == pillar }
+                        ?: balanceInsight.recommendedGame
+                    onLaunchGame(candidate.id)
+                }
+            )
+        }
+
         item(key = "hero") {
             RitualHeroCard(
                 energyCheckIn = energyCheckIn,
                 ringsDone = ringsDone,
-                todayStat = todayStat,
                 onSelectEnergyCheckIn = onSelectEnergyCheckIn,
                 onStart = onStartDailyCircuit
             )
@@ -172,6 +187,153 @@ fun TodayScreen(
 
         item(key = "week_header") { SectionHeader("Questa settimana") }
         item(key = "week") { WeekStrip(weeklyGoalProgress) }
+    }
+}
+
+@Composable
+private fun PillarBentoGrid(
+    todayStat: DailyStat?,
+    onLaunchPillar: (CognitivePillar) -> Unit
+) {
+    val rows = listOf(
+        listOf(CognitivePillar.LOGIC, CognitivePillar.MEMORY),
+        listOf(CognitivePillar.REFLEX, CognitivePillar.EMPATHY)
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                pair.forEach { pillar ->
+                    val done = when (pillar) {
+                        CognitivePillar.LOGIC -> todayStat?.logicCompleted == true
+                        CognitivePillar.MEMORY -> todayStat?.memoryCompleted == true
+                        CognitivePillar.REFLEX -> todayStat?.reflexCompleted == true
+                        CognitivePillar.EMPATHY -> todayStat?.empathyCompleted == true
+                    }
+                    PillarBentoTile(
+                        pillar = pillar,
+                        completed = done,
+                        onClick = { onLaunchPillar(pillar) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillarBentoTile(
+    pillar: CognitivePillar,
+    completed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = com.example.ui.components.pillarColor(pillar)
+    val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
+    val tileBg = if (isDark) accent.copy(alpha = 0.20f) else accent.copy(alpha = 0.14f)
+    val tileBorder = if (completed) accent.copy(alpha = 0.55f) else accent.copy(alpha = 0.24f)
+    val interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = com.example.ui.theme.LocalReduceMotion.current
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "bento_scale_${pillar.name}"
+    )
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        color = tileBg,
+        border = androidx.compose.foundation.BorderStroke(1.2.dp, tileBorder),
+        modifier = modifier
+            .height(118.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag("bento_pillar_${pillar.name}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onClick
+                )
+        ) {
+            // Subtle oversized organic M3E watermark shape in the top-right corner
+            val shape = com.example.ui.components.rememberPolygonShape(com.example.ui.components.pillarShape(pillar))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(86.dp)
+                    .padding(top = 0.dp)
+                    .graphicsLayer {
+                        translationX = 18.dp.toPx()
+                        translationY = (-16).dp.toPx()
+                    }
+                    .background(accent.copy(alpha = if (isDark) 0.22f else 0.20f), shape = shape)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Icon(
+                    imageVector = com.example.ui.components.pillarIcon(pillar),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = pillar.titleIt,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (completed) accent else accent.copy(alpha = 0.18f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (completed) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Completato",
+                                    tint = com.example.ui.components.onAccent(accent),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                            Text(
+                                text = if (completed) "Fatto" else "Pronto",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (completed) com.example.ui.components.onAccent(accent) else accent
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -219,23 +381,16 @@ private fun InfoPill(icon: ImageVector, tint: Color, text: String) {
 private fun RitualHeroCard(
     energyCheckIn: EnergyCheckIn,
     ringsDone: Int,
-    todayStat: DailyStat?,
     onSelectEnergyCheckIn: (EnergyCheckIn) -> Unit,
     onStart: () -> Unit
 ) {
-    val startColor = MaterialTheme.colorScheme.primaryContainer
-    val endColor = androidx.compose.ui.graphics.lerp(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        0.55f
-    )
-    val heroBrush = androidx.compose.runtime.remember(startColor, endColor) {
+    val heroBrush = androidx.compose.runtime.remember {
         androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(startColor, endColor)
+            colors = listOf(Color(0xFF0E3D36), Color(0xFF175C50))
         )
     }
     Card(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
@@ -245,43 +400,52 @@ private fun RitualHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(heroBrush)
-                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Allenamento di oggi",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            text = if (ringsDone >= 4) "Obiettivo completo" else "Sfida del giorno",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+                            color = Color(0xFFD5F7EC)
                         ) {
                             Text(
-                                text = "$ringsDone/4",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = energyCheckIn.durationLabelIt.substringBefore(" •"),
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                color = Color(0xFF0B3B33),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
                     AnimatedContent(targetState = energyCheckIn, label = "ritual_title") { slot ->
                         Text(
-                            text = if (ringsDone >= 4) "Hai allenato tutti e 4 i pilastri" else slot.subtitleIt.substringBefore(" ("),
-                            style = MaterialTheme.typography.headlineSmallEmphasized,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = if (ringsDone >= 4) "4/4 pilastri completati · continua pure!" else slot.subtitleIt.substringBefore(" ("),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+            }
 
-            // Connected button group (M3 Expressive): pick the moment in one tap.
+            // Compact energy selector pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
@@ -297,7 +461,10 @@ private fun RitualHeroCard(
                             else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
                         colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f)
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            contentColor = Color.White,
+                            checkedContainerColor = Color(0xFFD5F7EC),
+                            checkedContentColor = Color(0xFF0B3B33)
                         ),
                         contentPadding = ButtonDefaults.ExtraSmallContentPadding,
                         modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.testTag("energy_chip_${slot.name}")
@@ -307,23 +474,15 @@ private fun RitualHeroCard(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                CognitivePillar.entries.forEach { p ->
-                    val done = when (p) {
-                        CognitivePillar.LOGIC -> todayStat?.logicCompleted == true
-                        CognitivePillar.MEMORY -> todayStat?.memoryCompleted == true
-                        CognitivePillar.REFLEX -> todayStat?.reflexCompleted == true
-                        CognitivePillar.EMPATHY -> todayStat?.empathyCompleted == true
-                    }
-                    DailyPillarBadge(p, done)
-                }
-            }
-
             Button(
                 onClick = onStart,
-                shapes = ButtonDefaults.shapes(),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF0E3D36)
+                ),
                 contentPadding = ButtonDefaults.MediumContentPadding,
-                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight).testTag("start_daily_circuit_button")
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("start_daily_circuit_button")
             ) {
                 Icon(
                     if (ringsDone >= 4) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
@@ -332,11 +491,9 @@ private fun RitualHeroCard(
                 )
                 Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
                 Text(
-                    text = when {
-                        ringsDone >= 4 -> "Allenati ancora"
-                        else -> "Inizia · ${energyCheckIn.durationLabelIt.substringBefore(" •")}"
-                    },
-                    style = MaterialTheme.typography.titleMedium
+                    text = if (ringsDone >= 4) "Allenati ancora" else "Inizia ora →",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

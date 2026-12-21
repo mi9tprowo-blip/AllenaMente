@@ -85,6 +85,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.engine.CognitiveBalanceEngine
 import com.example.engine.DuelLinkCodec
 import com.example.engine.FavoritesStore
@@ -796,21 +802,79 @@ private fun AuthenticatedAllenaMenteShell(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!adaptive.useNavigationRail) {
-                    // Material 3 Expressive short navigation bar (pill indicator, spring motion).
-                    ShortNavigationBar {
-                        MainNavTabs.forEachIndexed { index, tab ->
-                            ShortNavigationBarItem(
-                                selected = selectedTab == index,
-                                onClick = { selectedTab = index },
-                                icon = {
-                                    Icon(
-                                        if (selectedTab == index) tab.selectedIcon else tab.icon,
-                                        contentDescription = null
+                    // Expressive Bento floating rounded pill navigation bar.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 10.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MainNavTabs.forEachIndexed { index, tab ->
+                                    val isSelected = selectedTab == index
+                                    val containerColor by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                        label = "nav_pill_bg_$index"
                                     )
-                                },
-                                label = { Text(stringResource(tab.labelRes)) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                                    val contentColor by androidx.compose.animation.animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                        label = "nav_pill_fg_$index"
+                                    )
+                                    val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                                        targetValue = if (isSelected) 1.08f else 0.96f,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                        label = "nav_icon_scale_$index"
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = containerColor,
+                                        onClick = { selectedTab = index },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag(tab.testTag)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSelected) tab.selectedIcon else tab.icon,
+                                                contentDescription = null,
+                                                tint = contentColor,
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = iconScale
+                                                        scaleY = iconScale
+                                                    }
+                                            )
+                                            Text(
+                                                text = stringResource(tab.labelRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = contentColor,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

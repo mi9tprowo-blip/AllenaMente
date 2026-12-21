@@ -348,10 +348,10 @@ fun GameSessionScreen(
             AnimatedContent(
                 targetState = phase,
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)))
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow)))
                         .togetherWith(
-                            fadeOut(tween(180)) + scaleOut(targetScale = 1.03f, animationSpec = tween(180))
+                            fadeOut(tween(150)) + scaleOut(targetScale = 1.05f, animationSpec = tween(150))
                         )
                 },
                 label = "game_session_phase_transition"
@@ -450,17 +450,25 @@ fun GameSessionScreen(
                             2 -> MaterialShapes.Pentagon
                             else -> MaterialShapes.Sunny
                         }
+                        val tickBg = when (countdown) {
+                            1 -> pillarColor(game.pillar)
+                            else -> MaterialTheme.colorScheme.primaryContainer
+                        }
+                        val tickFg = when (countdown) {
+                            1 -> onAccent(pillarColor(game.pillar))
+                            else -> MaterialTheme.colorScheme.onPrimaryContainer
+                        }
                         MorphPop(
                             key = countdown,
                             from = MaterialShapes.Circle,
                             to = tickShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(180.dp)
+                            color = tickBg,
+                            modifier = Modifier.size(192.dp)
                         ) {
                             Text(
                                 text = "$countdown",
                                 style = MaterialTheme.typography.displayLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = tickFg,
                                 fontWeight = FontWeight.Bold
                             )
                         }
