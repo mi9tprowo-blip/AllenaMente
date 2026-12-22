@@ -280,4 +280,52 @@ class QualityAndIntegrityTest {
         assertNull(com.example.data.local.LocalProgressStore.parseOfflineBackupJson("not json"))
         assertNull(com.example.data.local.LocalProgressStore.parseOfflineBackupJson("""{"app":"OtherApp"}"""))
     }
+
+    @Test
+    fun computeNextWeeklyDelayMs_customFridayDay() {
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 23, 10, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val delayMs = com.example.engine.ReminderHelper.computeNextWeeklyDelayMs(
+            dayOfWeek = java.util.Calendar.FRIDAY,
+            hour = 9,
+            minute = 0,
+            now = now
+        )
+        // Wednesday 10:00 -> Friday 09:00 is 47 hours
+        val expectedMs = 47L * 60L * 60L * 1000L
+        assertEquals(expectedMs, delayMs)
+    }
+
+    @Test
+    fun weeklyStoryEngine_englishLocalization() {
+        val profile = UserProfile(displayName = "Alex", currentStreak = 6, logicScore = 70, empathyScore = 40)
+        val sessions = listOf(
+            TrainingSession(
+                id = "en1",
+                gameId = "tone-radar",
+                pillar = CognitivePillar.EMPATHY.name,
+                level = 1,
+                score = 880,
+                accuracyPercent = 90,
+                avgReactionMs = 2000,
+                durationSec = 40,
+                dateKey = "2026-12-22"
+            )
+        )
+        val daily = listOf(
+            DailyStat(id = "2026-12-22", dateKey = "2026-12-22", sessionsCount = 1, totalScore = 880, empathyCompleted = true, avgAccuracy = 90)
+        )
+        val story = com.example.engine.WeeklyStoryEngine.generate(
+            profile = profile,
+            sessions = sessions,
+            dailyStats = daily,
+            balanceIndex = 75,
+            isEnglish = true
+        )
+        assertTrue(story.headlineIt.contains("accuracy") || story.headlineIt.contains("streak"))
+        assertTrue(story.narrativeIt.contains("Over the past few days"))
+        assertTrue(story.narrativeIt.contains("Next week"))
+    }
 }

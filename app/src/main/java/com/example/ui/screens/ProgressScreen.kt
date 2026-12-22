@@ -58,8 +58,10 @@ import com.example.data.model.gameById
 import com.example.engine.AchievementBadge
 import com.example.engine.EditorialCardExporter
 import com.example.engine.HabitAndAchievementsEngine
+import com.example.engine.ScoreNormalizer
 import com.example.engine.WeeklyStoryEngine
 import com.example.ui.components.CognitiveRadarChart
+import com.example.ui.components.GameMiniTrendSparkline
 import com.example.ui.components.GroupedListItem
 import com.example.ui.components.ListGroup
 import com.example.ui.components.ListIcon
@@ -73,6 +75,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatTile
 import com.example.ui.components.SubScreenScaffold
 import com.example.ui.components.WeeklyGoalBarCard
+import com.example.ui.components.pillarColor
 import com.example.ui.theme.LocalPillarColors
 
 private enum class ProgressPage(val title: String) {
@@ -335,7 +338,15 @@ private fun ProgressSubPage(
 ) {
     val context = LocalContext.current
     val story = remember(page, profile, sessions, dailyStats, balanceIndex) {
-        if (page == ProgressPage.STORY) WeeklyStoryEngine.generate(profile, sessions, dailyStats, balanceIndex) else null
+        if (page == ProgressPage.STORY) {
+            WeeklyStoryEngine.generate(
+                profile = profile,
+                sessions = sessions,
+                dailyStats = dailyStats,
+                balanceIndex = balanceIndex,
+                isEnglish = java.util.Locale.getDefault().language == "en"
+            )
+        } else null
     }
     val weeklyGoal = remember(page, dailyStats, weeklyGoalTarget) {
         if (page == ProgressPage.CALENDAR) HabitAndAchievementsEngine.evaluateWeeklyGoal(dailyStats, weeklyGoalTarget) else null
@@ -436,6 +447,78 @@ private fun ProgressSubPage(
                         )
                     }
                 } else {
+                    val byGame = sessions
+                        .groupBy { it.gameId }
+                        .entries
+                        .sortedByDescending { it.value.size }
+                        .take(8)
+                    if (byGame.isNotEmpty()) {
+                        item {
+                            SectionHeader(androidx.compose.ui.res.stringResource(com.example.R.string.history_by_game_title))
+                        }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing)) {
+                                byGame.forEach { (gameId, list) ->
+                                    val g = gameById(gameId)
+                                    val accent = pillarColor(g.pillar)
+                                    val chronological = list.take(12).reversed()
+                                    val scores = chronological.map { ScoreNormalizer.normalize(gameId, it.score) }
+                                    val bestScore = scores.maxOrNull() ?: 0
+                                    val avgAcc = list.map { it.accuracyPercent }.average().toInt().coerceIn(0, 100)
+                                    val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
+                                    androidx.compose.material3.Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.StatCornerRadius),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            com.example.ui.theme.BentoTokens.TileBorderWidth,
+                                            accent.copy(alpha = if (isDark) 0.35f else 0.25f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().testTag("history_game_trend_$gameId")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                PillarShapeIcon(g.pillar, size = 34.dp)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = g.titleIt,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = androidx.compose.ui.res.stringResource(
+                                                            com.example.R.string.history_game_meta_fmt,
+                                                            list.size,
+                                                            bestScore,
+                                                            avgAcc
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            if (scores.size >= 2) {
+                                                GameMiniTrendSparkline(
+                                                    scores = scores,
+                                                    accent = accent,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        SectionHeader(androidx.compose.ui.res.stringResource(com.example.R.string.history_recent_title))
+                    }
                     val shown = sessions.take(50)
                     item {
                         ListGroup {

@@ -518,7 +518,8 @@ private fun AuthenticatedAllenaMenteShell(
                 profile = profile,
                 sessions = sessions,
                 dailyStats = dailyStats,
-                balanceIndex = balanceInsight.balanceIndex
+                balanceIndex = balanceInsight.balanceIndex,
+                isEnglish = java.util.Locale.getDefault().language == "en"
             )
             ReminderHelper.syncWeeklySummarySnapshot(
                 context = context,

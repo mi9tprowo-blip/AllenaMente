@@ -116,4 +116,23 @@
     <string name="reminder_channel_name">Promemoria AllenaMente</string>
     <string name="reminder_weekly_channel_name">Riepilogo settimanale</string>
     <string name="reminder_action_start">Inizia Circuito</string>
+    <string name="weekly_schedule_title">Riepilogo settimanale</string>
+    <string name="weekly_schedule_subtitle">Scegli giorno e ora del tuo bilancio dei 4 pilastri</string>
+    <string name="weekly_day_fri">Ven</string>
+    <string name="weekly_day_sat">Sab</string>
+    <string name="weekly_day_sun">Dom</string>
+    <string name="weekly_day_mon">Lun</string>
+    <string name="game_session_completed">Sessione completata</string>
+    <string name="game_practice_completed">Prova completata</string>
+    <string name="game_next_level_cta">Vai al livello %1$d →</string>
+    <string name="game_back_home">Torna a Oggi</string>
+    <string name="game_replay">Rigioca</string>
+    <string name="game_retry">Riprova</string>
+    <string name="game_score_label">Punteggio</string>
+    <string name="game_accuracy_label">Precisione</string>
+    <string name="game_reaction_label">Reazione</string>
+    <string name="combo_streak_fmt">×%1$d</string>
+    <string name="history_by_game_title">Andamento per gioco</string>
+    <string name="history_recent_title">Partite recenti</string>
+    <string name="history_game_meta_fmt">%1$d partite · max %2$d pt · %3$d%%</string>
 </resources>

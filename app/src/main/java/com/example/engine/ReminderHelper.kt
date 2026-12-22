@@ -238,14 +238,15 @@ object ReminderHelper {
         }
     }
 
-    /** Computes milliseconds from [now] until the next Sunday at [hour]:[minute]. */
-    fun computeNextSundayDelayMs(
+    /** Computes milliseconds from [now] until the next occurrence of [dayOfWeek] at [hour]:[minute]. */
+    fun computeNextWeeklyDelayMs(
+        dayOfWeek: Int = Calendar.SUNDAY,
         hour: Int = WEEKLY_SUMMARY_HOUR,
         minute: Int = WEEKLY_SUMMARY_MINUTE,
         now: Calendar = Calendar.getInstance()
     ): Long {
         val target = (now.clone() as Calendar).apply {
-            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            set(Calendar.DAY_OF_WEEK, dayOfWeek)
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
             set(Calendar.MINUTE, minute.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
@@ -256,6 +257,18 @@ object ReminderHelper {
         }
         return (target.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
     }
+
+    /** Computes milliseconds from [now] until the next Sunday at [hour]:[minute]. */
+    fun computeNextSundayDelayMs(
+        hour: Int = WEEKLY_SUMMARY_HOUR,
+        minute: Int = WEEKLY_SUMMARY_MINUTE,
+        now: Calendar = Calendar.getInstance()
+    ): Long = computeNextWeeklyDelayMs(
+        dayOfWeek = Calendar.SUNDAY,
+        hour = hour,
+        minute = minute,
+        now = now
+    )
 
     fun syncWeeklySummarySnapshot(
         context: Context,
@@ -274,11 +287,14 @@ object ReminderHelper {
 
     fun scheduleWeeklySummary(
         context: Context,
-        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP
+        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
+        dayOfWeek: Int = TrainingPreferencesStore.weeklyDay.value,
+        hour: Int = TrainingPreferencesStore.weeklyHour.value,
+        minute: Int = TrainingPreferencesStore.weeklyMinute.value
     ) {
         val appContext = context.applicationContext
         ensureChannel(appContext)
-        val initialDelayMs = computeNextSundayDelayMs()
+        val initialDelayMs = computeNextWeeklyDelayMs(dayOfWeek, hour, minute)
         val request = PeriodicWorkRequestBuilder<WeeklyStoryWorker>(
             repeatInterval = 7,
             repeatIntervalTimeUnit = TimeUnit.DAYS,
@@ -437,7 +453,8 @@ object ReminderHelper {
                     profile = profile,
                     sessions = snapshot.sessions,
                     dailyStats = snapshot.dailyStats,
-                    balanceIndex = balance
+                    balanceIndex = balance,
+                    isEnglish = java.util.Locale.getDefault().language == "en"
                 )
                 Triple(story.headlineIt, story.narrativeIt, story.sessionsThisWeek)
             }

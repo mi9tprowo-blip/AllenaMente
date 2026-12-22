@@ -28,7 +28,8 @@ object WeeklyStoryEngine {
         profile: UserProfile,
         sessions: List<TrainingSession>,
         dailyStats: List<DailyStat>,
-        balanceIndex: Int
+        balanceIndex: Int,
+        isEnglish: Boolean = false
     ): WeeklyStorySummary {
         val recentDates = dailyStats.take(7).map { it.dateKey }.toSet()
         val weekSessions = if (recentDates.isNotEmpty()) {
@@ -39,21 +40,41 @@ object WeeklyStoryEngine {
 
         if (weekSessions.isEmpty()) {
             val lowest = lowestPillar(profile)
-            return WeeklyStorySummary(
-                headlineIt = "La tua storia settimanale è pronta a iniziare",
-                narrativeIt = "Completa 2 o 3 sessioni nei prossimi giorni: analizzerò in quale fascia oraria rendi meglio, il tuo gioco in crescita e il pilastro su cui puntare la prossima settimana.",
-                peakTimeWindowIt = "In scoperta",
-                standoutGameTitleIt = "Circuito del Giorno",
-                blindSpotPillarIt = lowest.titleIt,
-                sessionsThisWeek = 0,
-                avgAccuracyThisWeek = 0
-            )
+            val pillarName = pillarDisplayName(lowest, isEnglish)
+            return if (isEnglish) {
+                WeeklyStorySummary(
+                    headlineIt = "Your weekly story is ready to start",
+                    narrativeIt = "Complete 2 or 3 sessions over the next few days: I'll highlight your best time of day, your standout game, and the pillar to focus on next week.",
+                    peakTimeWindowIt = "Discovering",
+                    standoutGameTitleIt = "Daily Circuit",
+                    blindSpotPillarIt = pillarName,
+                    sessionsThisWeek = 0,
+                    avgAccuracyThisWeek = 0
+                )
+            } else {
+                WeeklyStorySummary(
+                    headlineIt = "La tua storia settimanale è pronta a iniziare",
+                    narrativeIt = "Completa 2 o 3 sessioni nei prossimi giorni: analizzerò in quale fascia oraria rendi meglio, il tuo gioco in crescita e il pilastro su cui puntare la prossima settimana.",
+                    peakTimeWindowIt = "In scoperta",
+                    standoutGameTitleIt = "Circuito del Giorno",
+                    blindSpotPillarIt = pillarName,
+                    sessionsThisWeek = 0,
+                    avgAccuracyThisWeek = 0
+                )
+            }
         }
 
         val avgAcc = weekSessions.map { it.accuracyPercent }.average().toInt().coerceIn(0, 100)
 
         // Peak time-of-day window from actual session timestamps
-        val bucketScores = mutableMapOf("Mattina (05-12)" to mutableListOf<Int>(), "Pomeriggio (12-18)" to mutableListOf<Int>(), "Sera (18-05)" to mutableListOf<Int>())
+        val morningLabel = if (isEnglish) "Morning (05-12)" else "Mattina (05-12)"
+        val afternoonLabel = if (isEnglish) "Afternoon (12-18)" else "Pomeriggio (12-18)"
+        val eveningLabel = if (isEnglish) "Evening (18-05)" else "Sera (18-05)"
+        val bucketScores = mutableMapOf(
+            morningLabel to mutableListOf<Int>(),
+            afternoonLabel to mutableListOf<Int>(),
+            eveningLabel to mutableListOf<Int>()
+        )
         val cal = Calendar.getInstance()
         for (s in weekSessions) {
             val date = s.createdAt?.toDate()
@@ -61,9 +82,9 @@ object WeeklyStoryEngine {
                 cal.time = date
                 val hour = cal.get(Calendar.HOUR_OF_DAY)
                 val bucket = when (hour) {
-                    in 5..11 -> "Mattina (05-12)"
-                    in 12..17 -> "Pomeriggio (12-18)"
-                    else -> "Sera (18-05)"
+                    in 5..11 -> morningLabel
+                    in 12..17 -> afternoonLabel
+                    else -> eveningLabel
                 }
                 bucketScores[bucket]?.add(s.accuracyPercent)
             }
@@ -71,7 +92,7 @@ object WeeklyStoryEngine {
         val peakWindow = bucketScores.entries
             .filter { it.value.isNotEmpty() }
             .maxByOrNull { it.value.average() }
-            ?.key ?: "Ritmo flessibile"
+            ?.key ?: if (isEnglish) "Flexible pace" else "Ritmo flessibile"
 
         // Standout game (highest average accuracy / score combo)
         val bestGameId = weekSessions
@@ -92,26 +113,51 @@ object WeeklyStoryEngine {
         )
         val blindSpot = CognitivePillar.entries
             .minWith(compareBy<CognitivePillar> { pillarCounts[it] ?: 0 }.thenBy { scoresByPillar[it] ?: 50 })
+        val blindSpotName = pillarDisplayName(blindSpot, isEnglish)
 
-        val headline = when {
-            avgAcc >= 85 -> "Settimana brillante: precisione al $avgAcc%"
-            profile.currentStreak >= 5 -> "Costanza da manuale: ${profile.currentStreak} giorni di fila"
-            else -> "${weekSessions.size} sessioni completate • Armonia al $balanceIndex%"
+        val headline = if (isEnglish) {
+            when {
+                avgAcc >= 85 -> "Strong week: $avgAcc% accuracy"
+                profile.currentStreak >= 5 -> "Steady streak: ${profile.currentStreak} days in a row"
+                else -> "${weekSessions.size} sessions completed • Balance at $balanceIndex%"
+            }
+        } else {
+            when {
+                avgAcc >= 85 -> "Settimana brillante: precisione al $avgAcc%"
+                profile.currentStreak >= 5 -> "Costanza da manuale: ${profile.currentStreak} giorni di fila"
+                else -> "${weekSessions.size} sessioni completate • Armonia al $balanceIndex%"
+            }
         }
 
-        val narrative = "Negli ultimi giorni hai completato ${weekSessions.size} esercizi con una precisione media del $avgAcc%. " +
-            "Il tuo momento migliore è stato nella fascia $peakWindow e hai brillato soprattutto in $standoutGame. " +
-            "Per la prossima settimana, un piccolo focus su ${blindSpot.titleIt} renderà il tuo profilo ancora più equilibrato."
+        val narrative = if (isEnglish) {
+            "Over the past few days you completed ${weekSessions.size} exercises with an average accuracy of $avgAcc%. " +
+                "Your strongest window was $peakWindow and you stood out in $standoutGame. " +
+                "Next week, a light focus on $blindSpotName will keep your profile even more balanced."
+        } else {
+            "Negli ultimi giorni hai completato ${weekSessions.size} esercizi con una precisione media del $avgAcc%. " +
+                "Il tuo momento migliore è stato nella fascia $peakWindow e hai brillato soprattutto in $standoutGame. " +
+                "Per la prossima settimana, un piccolo focus su $blindSpotName renderà il tuo profilo ancora più equilibrato."
+        }
 
         return WeeklyStorySummary(
             headlineIt = headline,
             narrativeIt = narrative,
             peakTimeWindowIt = peakWindow,
             standoutGameTitleIt = standoutGame,
-            blindSpotPillarIt = blindSpot.titleIt,
+            blindSpotPillarIt = blindSpotName,
             sessionsThisWeek = weekSessions.size,
             avgAccuracyThisWeek = avgAcc
         )
+    }
+
+    private fun pillarDisplayName(pillar: CognitivePillar, isEnglish: Boolean): String {
+        if (!isEnglish) return pillar.titleIt
+        return when (pillar) {
+            CognitivePillar.LOGIC -> "Logic"
+            CognitivePillar.MEMORY -> "Memory"
+            CognitivePillar.REFLEX -> "Reflexes"
+            CognitivePillar.EMPATHY -> "Empathy"
+        }
     }
 
     private fun lowestPillar(profile: UserProfile): CognitivePillar = listOf(

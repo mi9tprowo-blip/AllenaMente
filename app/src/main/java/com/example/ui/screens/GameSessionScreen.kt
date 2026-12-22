@@ -693,7 +693,9 @@ fun GameSessionScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (launch.isPracticeMode) "Prova completata" else "Sessione completata",
+                                    text = stringResource(
+                                        if (launch.isPracticeMode) R.string.game_practice_completed else R.string.game_session_completed
+                                    ),
                                     style = MaterialTheme.typography.headlineMediumEmphasized
                                 )
 
@@ -739,8 +741,8 @@ fun GameSessionScreen(
                                 }
 
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AnimatedResultStatPill("Punteggio", res.score, " pt", Modifier.weight(1f))
-                                    AnimatedResultStatPill("Precisione", res.accuracyPercent, "%", Modifier.weight(1f))
+                                    AnimatedResultStatPill(stringResource(R.string.game_score_label), res.score, " pt", Modifier.weight(1f))
+                                    AnimatedResultStatPill(stringResource(R.string.game_accuracy_label), res.accuracyPercent, "%", Modifier.weight(1f))
                                     ReactionTimeStatPill(
                                         reactionMs = res.avgReactionMs,
                                         modifier = Modifier.weight(1f)
@@ -878,7 +880,7 @@ fun GameSessionScreen(
                                                 .testTag("go_next_level_button")
                                         ) {
                                             Text(
-                                                "Vai al livello ${res.level + 1} →",
+                                                stringResource(R.string.game_next_level_cta, res.level + 1),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -887,7 +889,7 @@ fun GameSessionScreen(
                                             onClick = onExit,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("Torna a Oggi")
+                                            Text(stringResource(R.string.game_back_home))
                                         }
                                     } else {
                                         Button(
@@ -895,7 +897,7 @@ fun GameSessionScreen(
                                             shapes = ButtonDefaults.shapes(),
                                             modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
                                         ) {
-                                            Text("Torna a Oggi", style = MaterialTheme.typography.titleMedium)
+                                            Text(stringResource(R.string.game_back_home), style = MaterialTheme.typography.titleMedium)
                                         }
                                     }
 
@@ -910,7 +912,7 @@ fun GameSessionScreen(
                                             Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                if (isCompetitiveMatch) "Riprova" else "Rigioca",
+                                                stringResource(if (isCompetitiveMatch) R.string.game_retry else R.string.game_replay),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1024,7 +1026,7 @@ private fun ReactionTimeStatPill(
                 maxLines = 1
             )
             Text(
-                text = "Reazione",
+                text = stringResource(R.string.game_reaction_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

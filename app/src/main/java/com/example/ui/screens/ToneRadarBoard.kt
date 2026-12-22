@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -85,6 +86,7 @@ fun ToneRadarBoard(
     var currentIndex by remember(rounds) { mutableIntStateOf(0) }
     var selectedIndex by remember(rounds, currentIndex) { mutableStateOf<Int?>(null) }
     var correctCount by remember(rounds) { mutableIntStateOf(0) }
+    var combo by remember(rounds) { mutableIntStateOf(0) }
     var totalReactionMs by remember(rounds) { mutableLongStateOf(0L) }
     var roundStartMs by remember(rounds, currentIndex) { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -120,11 +122,35 @@ fun ToneRadarBoard(
                     )
                 }
             }
-            Text(
-                text = "${currentIndex + 1}/${rounds.size}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = combo >= 2,
+                    enter = if (reduceMotion) fadeIn() else fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(initialScale = 0.85f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = pillars.success.copy(alpha = if (isDark) 0.24f else 0.16f),
+                        border = BorderStroke(BentoTokens.TileBorderWidth, pillars.success.copy(alpha = 0.45f)),
+                        modifier = Modifier.testTag("tone_combo_pill")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.combo_streak_fmt, combo),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = pillars.success,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "${currentIndex + 1}/${rounds.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         LinearProgressIndicator(
@@ -173,13 +199,13 @@ fun ToneRadarBoard(
         }
 
         Text(
-            text = "Quale tono e bisogno c'è dietro il messaggio?",
+            text = stringResource(R.string.tone_radar_prompt),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
 
         // 4 accessible Tone option tiles
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             scenario.options.forEachIndexed { idx, option ->
                 val isSelected = selectedIndex == idx
                 val isCorrect = idx == scenario.correctIndex
@@ -222,6 +248,7 @@ fun ToneRadarBoard(
                     border = BorderStroke(if (answered && (isCorrect || isSelected)) 2.dp else BentoTokens.TileBorderWidth, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 56.dp)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -245,8 +272,10 @@ fun ToneRadarBoard(
                                 selectedIndex = idx
                                 if (isCorrect) {
                                     correctCount += 1
+                                    combo += 1
                                     SoundSynthEngine.playCorrect(soundEnabled, nightCalm)
                                 } else {
+                                    combo = 0
                                     SoundSynthEngine.playTap(soundEnabled, nightCalm)
                                 }
                             }

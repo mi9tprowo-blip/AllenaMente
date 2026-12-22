@@ -340,6 +340,7 @@ fun ProfileScreen(
                     }
                 }
                 item { ReminderSection(profile, onToggleReminder, onSelectReminderTime) }
+                item { WeeklySummaryScheduleSection(profile) }
             }
 
             ProfilePage.PRIVACY -> SubScreenScaffold(title = current.title, onBack = { pageName = null }) {
@@ -617,6 +618,71 @@ private fun ReminderSection(
             },
             dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Annulla") } }
         )
+    }
+}
+
+@Composable
+private fun WeeklySummaryScheduleSection(profile: UserProfile) {
+    val context = LocalContext.current
+    val weeklyDay by com.example.engine.TrainingPreferencesStore.weeklyDay.collectAsStateWithLifecycle()
+    val weeklyHour by com.example.engine.TrainingPreferencesStore.weeklyHour.collectAsStateWithLifecycle()
+    val weeklyMinute by com.example.engine.TrainingPreferencesStore.weeklyMinute.collectAsStateWithLifecycle()
+
+    val dayLabels = mapOf(
+        java.util.Calendar.FRIDAY to androidx.compose.ui.res.stringResource(com.example.R.string.weekly_day_fri),
+        java.util.Calendar.SATURDAY to androidx.compose.ui.res.stringResource(com.example.R.string.weekly_day_sat),
+        java.util.Calendar.SUNDAY to androidx.compose.ui.res.stringResource(com.example.R.string.weekly_day_sun),
+        java.util.Calendar.MONDAY to androidx.compose.ui.res.stringResource(com.example.R.string.weekly_day_mon)
+    )
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing)
+    ) {
+        SectionHeader(androidx.compose.ui.res.stringResource(com.example.R.string.weekly_schedule_title))
+        Hint(androidx.compose.ui.res.stringResource(com.example.R.string.weekly_schedule_subtitle))
+        ChipRow {
+            com.example.engine.TrainingPreferencesStore.WEEKLY_DAY_OPTIONS.forEach { day ->
+                val label = dayLabels[day] ?: ""
+                FilterChip(
+                    selected = weeklyDay == day,
+                    onClick = {
+                        com.example.engine.TrainingPreferencesStore.setWeeklySchedule(context, day, weeklyHour, weeklyMinute)
+                        if (profile.reminderEnabled) {
+                            ReminderHelper.scheduleWeeklySummary(
+                                context,
+                                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                                day,
+                                weeklyHour,
+                                weeklyMinute
+                            )
+                        }
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("weekly_day_chip_$day")
+                )
+            }
+        }
+        ChipRow {
+            com.example.engine.TrainingPreferencesStore.WEEKLY_TIME_PRESETS.forEach { (h, m) ->
+                FilterChip(
+                    selected = weeklyHour == h && weeklyMinute == m,
+                    onClick = {
+                        com.example.engine.TrainingPreferencesStore.setWeeklySchedule(context, weeklyDay, h, m)
+                        if (profile.reminderEnabled) {
+                            ReminderHelper.scheduleWeeklySummary(
+                                context,
+                                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                                weeklyDay,
+                                h,
+                                m
+                            )
+                        }
+                    },
+                    label = { Text("%02d:%02d".format(h, m)) },
+                    modifier = Modifier.testTag("weekly_time_chip_${h}_$m")
+                )
+            }
+        }
     }
 }
 

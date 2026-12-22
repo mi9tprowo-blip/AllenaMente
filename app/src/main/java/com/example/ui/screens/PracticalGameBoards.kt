@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
@@ -35,12 +40,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.engine.PracticalGamesEngine
 import com.example.engine.SoundSynthEngine
+import com.example.ui.theme.BentoTokens
 import com.example.ui.theme.LocalPillarColors
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LocalStyleTokens
 
 @Composable
 fun QuickMathBoard(
@@ -52,11 +62,14 @@ fun QuickMathBoard(
     onCompleted: (score: Int, accuracy: Int, avgReactionMs: Int) -> Unit
 ) {
     val pillars = LocalPillarColors.current
+    val isDark = LocalStyleTokens.current.isDark
+    val reduceMotion = LocalReduceMotion.current
     val questions = remember(level, seed, roundCount) {
         PracticalGamesEngine.generateQuickMathRound(level = level, seed = seed, roundCount = roundCount)
     }
     var index by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var combo by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var chosenIndex by remember { mutableStateOf<Int?>(null) }
@@ -78,7 +91,31 @@ fun QuickMathBoard(
                 Icon(Icons.Rounded.Calculate, contentDescription = null, tint = pillars.logic, modifier = Modifier.size(18.dp))
                 Text(q.categoryIt, style = MaterialTheme.typography.titleSmall, color = pillars.logic, fontWeight = FontWeight.Bold)
             }
-            Text("${index + 1}/${questions.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = combo >= 2,
+                    enter = if (reduceMotion) fadeIn() else fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(initialScale = 0.85f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = pillars.success.copy(alpha = if (isDark) 0.24f else 0.16f),
+                        border = BorderStroke(BentoTokens.TileBorderWidth, pillars.success.copy(alpha = 0.45f)),
+                        modifier = Modifier.testTag("quick_math_combo_pill")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.combo_streak_fmt, combo),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = pillars.success,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text("${index + 1}/${questions.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
         LinearProgressIndicator(
@@ -112,7 +149,7 @@ fun QuickMathBoard(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             q.options.forEachIndexed { optIdx, label ->
                 val revealed = chosenIndex != null
                 val isSelected = chosenIndex == optIdx
@@ -135,8 +172,10 @@ fun QuickMathBoard(
                         chosenIndex = optIdx
                         if (optIdx == q.correctIndex) {
                             correctCount += 1
+                            combo += 1
                             SoundSynthEngine.playCorrect(soundEnabled, nightCalm)
                         } else {
+                            combo = 0
                             SoundSynthEngine.playError(soundEnabled, nightCalm)
                         }
                     },
@@ -148,7 +187,7 @@ fun QuickMathBoard(
                     border = BorderStroke(1.5.dp, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 56.dp)
                         .testTag("quick_math_option_$optIdx")
                 ) {
                     Row(
@@ -228,11 +267,14 @@ fun VerbalCompassBoard(
     onCompleted: (score: Int, accuracy: Int, avgReactionMs: Int) -> Unit
 ) {
     val pillars = LocalPillarColors.current
+    val isDark = LocalStyleTokens.current.isDark
+    val reduceMotion = LocalReduceMotion.current
     val challenges = remember(level, seed, roundCount) {
         PracticalGamesEngine.generateVerbalRound(level = level, seed = seed, roundCount = roundCount)
     }
     var index by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var combo by remember { mutableIntStateOf(0) }
     var rtSum by remember { mutableLongStateOf(0L) }
     var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var chosenIndex by remember { mutableStateOf<Int?>(null) }
@@ -254,7 +296,31 @@ fun VerbalCompassBoard(
                 Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = pillars.memory, modifier = Modifier.size(18.dp))
                 Text(ch.categoryIt, style = MaterialTheme.typography.titleSmall, color = pillars.memory, fontWeight = FontWeight.Bold)
             }
-            Text("${index + 1}/${challenges.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = combo >= 2,
+                    enter = if (reduceMotion) fadeIn() else fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(initialScale = 0.85f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = pillars.success.copy(alpha = if (isDark) 0.24f else 0.16f),
+                        border = BorderStroke(BentoTokens.TileBorderWidth, pillars.success.copy(alpha = 0.45f)),
+                        modifier = Modifier.testTag("verbal_combo_pill")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.combo_streak_fmt, combo),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = pillars.success,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text("${index + 1}/${challenges.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
         LinearProgressIndicator(
@@ -300,7 +366,7 @@ fun VerbalCompassBoard(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ch.options.forEachIndexed { optIdx, label ->
                 val revealed = chosenIndex != null
                 val isSelected = chosenIndex == optIdx
@@ -323,8 +389,10 @@ fun VerbalCompassBoard(
                         chosenIndex = optIdx
                         if (optIdx == ch.correctIndex) {
                             correctCount += 1
+                            combo += 1
                             SoundSynthEngine.playCorrect(soundEnabled, nightCalm)
                         } else {
+                            combo = 0
                             SoundSynthEngine.playError(soundEnabled, nightCalm)
                         }
                     },
@@ -336,7 +404,7 @@ fun VerbalCompassBoard(
                     border = BorderStroke(1.5.dp, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 56.dp)
                         .testTag("verbal_option_$optIdx")
                 ) {
                     Row(
