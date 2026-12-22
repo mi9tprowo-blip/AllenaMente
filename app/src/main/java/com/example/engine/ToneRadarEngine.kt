@@ -310,14 +310,15 @@ object ToneRadarEngine {
     ): Int {
         if (totalCount <= 0 || correctCount <= 0) return 0
         val accuracyRatio = correctCount.toFloat() / totalCount.toFloat()
-        val base = accuracyRatio * 760f
+        // Empathy values thoughtful reading over rushing: ~90% accuracy, ~10% gentle pace & level bonus.
+        val base = accuracyRatio * 900f
         val speedBonus = when {
-            avgReactionMs <= 3500 -> 160f
-            avgReactionMs <= 6500 -> 110f
-            avgReactionMs <= 11000 -> 60f
-            else -> 20f
+            avgReactionMs <= 4500 -> 60f
+            avgReactionMs <= 9000 -> 45f
+            avgReactionMs <= 15000 -> 30f
+            else -> 15f
         }
-        val levelBonus = (level.coerceIn(1, 5) - 1) * 20f
+        val levelBonus = (level.coerceIn(1, 5) - 1) * 10f
         return (base + speedBonus + levelBonus).toInt().coerceIn(0, 1000)
     }
 }

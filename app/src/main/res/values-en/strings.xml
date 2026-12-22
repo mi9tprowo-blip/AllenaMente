@@ -95,4 +95,25 @@
     <string name="widget_spark_cta">Start spark →</string>
     <string name="tone_radar_title">Tone Radar</string>
     <string name="tone_radar_prompt">What tone and need lie behind the message?</string>
+    <string name="auto_advance_title">Auto-advance</string>
+    <string name="auto_advance_subtitle">Continues automatically after explanations (2.2 s)</string>
+    <string name="offline_import_title">Import local backup</string>
+    <string name="offline_import_subtitle">Restore a previously exported JSON file on this device</string>
+    <string name="offline_import_error">Invalid or corrupted file. Choose an AllenaMente JSON backup.</string>
+    <string name="profile_section_preferences">Preferences</string>
+    <string name="profile_section_help">Help</string>
+    <string name="profile_section_privacy">Privacy</string>
+    <string name="profile_export_data">Export your data</string>
+    <string name="profile_export_subtitle">JSON file with profile and sessions</string>
+    <string name="profile_delete_data">Delete all data</string>
+    <string name="profile_delete_subtitle">Erases profile, levels, and sessions. Cannot be undone.</string>
+    <string name="profile_zen_title">Untimed mode</string>
+    <string name="profile_zen_subtitle">Logic puzzles and games without time pressure</string>
+    <string name="profile_reminder_title">Daily reminder</string>
+    <string name="profile_reminder_subtitle">Skipped automatically if you already played today</string>
+    <string name="profile_analytics_title">Anonymous statistics</string>
+    <string name="profile_analytics_subtitle">Helps us improve the app. No ads ever.</string>
+    <string name="reminder_channel_name">AllenaMente Reminders</string>
+    <string name="reminder_weekly_channel_name">Weekly Summary</string>
+    <string name="reminder_action_start">Start Circuit</string>
 </resources>

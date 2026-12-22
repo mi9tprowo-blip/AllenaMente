@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -110,6 +111,13 @@ internal fun ExplanationFeedbackCard(
 ) {
     val pillars = LocalPillarColors.current
     val accent = if (isCorrect) pillars.success else MaterialTheme.colorScheme.error
+    val autoAdvance by com.example.engine.TrainingPreferencesStore.autoAdvance.collectAsState()
+    LaunchedEffect(text, isCorrect, autoAdvance) {
+        if (autoAdvance) {
+            delay(2200L)
+            onContinue()
+        }
+    }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = accent.copy(alpha = 0.14f),

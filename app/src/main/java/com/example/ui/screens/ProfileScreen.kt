@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -136,6 +137,7 @@ fun ProfileScreen(
     onOpenFeedback: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     onExportGdprJson: () -> Unit,
+    onImportOfflineJson: (String) -> Unit = {},
     onConfirmFullReset: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -316,10 +318,24 @@ fun ProfileScreen(
 
             ProfilePage.TRAINING -> SubScreenScaffold(title = current.title, onBack = { pageName = null }) {
                 item {
+                    val context = LocalContext.current
+                    val autoAdvance by com.example.engine.TrainingPreferencesStore.autoAdvance.collectAsStateWithLifecycle()
                     ListGroup {
                         ToggleRow(
-                            0, 1, Icons.Rounded.SelfImprovement, "Senza timer",
-                            "Puzzle e giochi di logica senza pressione del tempo", profile.zenFlowMode, onToggleZenMode
+                            0, 2, Icons.Rounded.SelfImprovement,
+                            androidx.compose.ui.res.stringResource(com.example.R.string.profile_zen_title),
+                            androidx.compose.ui.res.stringResource(com.example.R.string.profile_zen_subtitle),
+                            profile.zenFlowMode, onToggleZenMode
+                        )
+                        ToggleRow(
+                            1, 2, Icons.Rounded.Schedule,
+                            androidx.compose.ui.res.stringResource(com.example.R.string.auto_advance_title),
+                            androidx.compose.ui.res.stringResource(com.example.R.string.auto_advance_subtitle),
+                            autoAdvance,
+                            onCheckedChange = { enabled ->
+                                com.example.engine.TrainingPreferencesStore.setAutoAdvance(context, enabled)
+                            },
+                            tag = "settings_auto_advance_toggle"
                         )
                     }
                 }
@@ -330,22 +346,50 @@ fun ProfileScreen(
                 item {
                     ListGroup {
                         ToggleRow(
-                            0, 1, Icons.Rounded.QueryStats, "Statistiche anonime",
-                            "Ci aiutano a migliorare l'app. Nessuna pubblicità.", analyticsEnabled, onToggleAnalytics, "settings_analytics_toggle"
+                            0, 1, Icons.Rounded.QueryStats,
+                            androidx.compose.ui.res.stringResource(com.example.R.string.profile_analytics_title),
+                            androidx.compose.ui.res.stringResource(com.example.R.string.profile_analytics_subtitle),
+                            analyticsEnabled, onToggleAnalytics, "settings_analytics_toggle"
                         )
                     }
                 }
                 item {
+                    val context = LocalContext.current
+                    val importLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocument()
+                    ) { uri ->
+                        if (uri != null) {
+                            val raw = runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { stream ->
+                                    stream.bufferedReader(Charsets.UTF_8).readText()
+                                }
+                            }.getOrNull()
+                            onImportOfflineJson(raw.orEmpty())
+                        }
+                    }
+                    val itemCount = if (!isCloudSynced) 3 else 2
                     ListGroup {
                         GroupedListItem(
-                            index = 0, count = 2, headline = "Informativa privacy", leading = { ListIcon(Icons.Rounded.Policy) },
+                            index = 0, count = itemCount, headline = "Informativa privacy", leading = { ListIcon(Icons.Rounded.Policy) },
                             showChevron = true, onClick = onOpenPrivacyPolicy, modifier = Modifier.testTag("settings_privacy_policy_button")
                         )
                         GroupedListItem(
-                            index = 1, count = 2, headline = "Esporta i tuoi dati", supporting = "File JSON con profilo e partite",
+                            index = 1, count = itemCount,
+                            headline = androidx.compose.ui.res.stringResource(com.example.R.string.profile_export_data),
+                            supporting = androidx.compose.ui.res.stringResource(com.example.R.string.profile_export_subtitle),
                             leading = { ListIcon(Icons.Rounded.Download) }, onClick = onExportGdprJson,
                             modifier = Modifier.testTag("gdpr_export_button")
                         )
+                        if (!isCloudSynced) {
+                            GroupedListItem(
+                                index = 2, count = itemCount,
+                                headline = androidx.compose.ui.res.stringResource(com.example.R.string.offline_import_title),
+                                supporting = androidx.compose.ui.res.stringResource(com.example.R.string.offline_import_subtitle),
+                                leading = { ListIcon(Icons.Rounded.Download) },
+                                onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                                modifier = Modifier.testTag("offline_import_backup_button")
+                            )
+                        }
                     }
                 }
                 item { DeleteAccountRow(onConfirmFullReset) }

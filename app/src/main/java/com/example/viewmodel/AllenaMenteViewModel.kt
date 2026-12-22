@@ -929,6 +929,19 @@ class AllenaMenteViewModel(
         }
     }
 
+    fun importOfflineBackupJson(rawJson: String): Int {
+        val snapshot = LocalProgressStore.parseOfflineBackupJson(rawJson) ?: return -1
+        val restoredProfile = snapshot.profile ?: defaultLocalProfile()
+        localProfile.value = UiState.Success(restoredProfile)
+        localSessions.value = UiState.Success(snapshot.sessions)
+        localDailyStats.value = UiState.Success(snapshot.dailyStats)
+        localBadges.value = UiState.Success(snapshot.badges)
+        persistLocal()
+        val count = snapshot.sessions.size + snapshot.badges.size
+        _snackbarMessage.value = "Backup locale importato ($count elementi ripristinati)."
+        return count
+    }
+
     companion object {
         const val DEFAULT_LOCAL_NAME = "Esploratore"
         private const val LOCAL_SESSION_LIMIT = 200

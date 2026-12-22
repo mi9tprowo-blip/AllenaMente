@@ -182,5 +182,34 @@ class LocalProgressStore(context: Context) {
                 unlockedAt = o.optLong("unlockedAt").toTs()
             )
         }
+
+        /**
+         * Parses a JSON backup previously produced by buildOfflineExportJson.
+         * Returns null if the file is not valid JSON or not an AllenaMente backup.
+         */
+        fun parseOfflineBackupJson(rawJson: String): Snapshot? {
+            if (rawJson.isBlank() || rawJson.length > 2_000_000) return null
+            return runCatching {
+                val root = JSONObject(rawJson)
+                if (root.optString("app") != "AllenaMente") return@runCatching null
+                val profile = root.optJSONObject("profile")?.let { profileFrom(it) }
+                val sessions = root.optJSONArray("sessions")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let { runCatching { sessionFrom(it) }.getOrNull() }
+                    }.take(MAX_SESSIONS)
+                }.orEmpty()
+                val dailyStats = root.optJSONArray("dailyStats")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let { runCatching { dailyFrom(it) }.getOrNull() }
+                    }.take(MAX_DAYS)
+                }.orEmpty()
+                val badges = root.optJSONArray("badges")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let { runCatching { badgeFrom(it) }.getOrNull() }
+                    }
+                }.orEmpty()
+                Snapshot(profile = profile, sessions = sessions, dailyStats = dailyStats, badges = badges)
+            }.getOrNull()
+        }
     }
 }

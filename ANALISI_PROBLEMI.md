@@ -196,11 +196,15 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
   - **Accessibilità daltonici / alto contrasto (`U18`/`F8`)**: badge **✓ / ✗** con icone `CheckCircle`/`Cancel`, testi brevi e `contentDescription` TalkBack aggiunti a `ExplanationFeedbackCard` (condivisa tra *Matrici*, *Sequenze*, *Piegamento 3D*, *Bussola Empatica*), `SocialEmpathyBoard`, `ToneRadarBoard`, *Calcolo Lampo* e *Bussola Lessicale*.
   - **Icone dedicate App Shortcuts**: create `ic_shortcut_daily.xml`, `ic_shortcut_spark.xml` e `ic_shortcut_tournament.xml` e collegate in `shortcuts.xml`.
 
+- **Batch post-focus group** (dalle 3 azioni prioritarie):
+  - **Ritmo vs riflessione**: aggiunto toggle opzionale **`Avanzamento automatico`** (default OFF) in *Profilo > Allenamento* (`TrainingPreferencesStore`) integrato in `ExplanationFeedbackCard`, e ribilanciato `ToneRadarEngine.calculateScore` a **~90% accuratezza / ~10% ritmo** per premiare la riflessione empatica.
+  - **Import backup offline (`F12`)**: aggiunto `LocalProgressStore.parseOfflineBackupJson`, `AllenaMenteViewModel.importOfflineBackupJson` e la voce *Importa backup locale* in *Profilo > Privacy* (con selettore file `OpenDocument` e test di round-trip).
+  - **Localizzazione inglese (`U22`/`F10`)**: aggiunte stringhe IT/EN per preferenze, allenamento, privacy, notifiche, auto-avanzamento e import offline.
+
 ### Verifica
 - Test unitari JUnit + Robolectric (`./gradlew :app:testDebugUnitTest`) e build debug (`./gradlew :app:assembleDebug`) eseguiti e verdi in CI (GitHub Actions `AllenaMente-Debug-APK`).
 - Regole Firestore validate sull'emulatore (7/7 test passati in `aff79c7`).
 
 ### Ancora aperto / Miglioramenti futuri
 - **Verifiche con credenziali reali**: test end-to-end su dispositivo fisico di Google Sign-In, sync Firestore, Coach AI e App Check Play Integrity (richiedono il vero `google-services.json` non tracciato in git).
-- **Backup/ripristino locale (`F12`)**: import JSON in modalità offline (attualmente è presente l'export JSON).
-- **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose, da `ReminderHelper.kt` e da `WeeklyStoryEngine.kt` in `strings.xml`.
+- **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dei testi narrativi lunghi dei giochi e di `WeeklyStoryEngine.kt` in `strings.xml`.

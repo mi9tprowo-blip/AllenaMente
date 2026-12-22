@@ -236,4 +236,48 @@ class QualityAndIntegrityTest {
         assertFalse(manager.state.value.useDynamicColor)
         assertEquals(com.example.data.model.AppTheme.OBSIDIAN_DARK, manager.state.value.appTheme)
     }
+
+    @Test
+    fun `parseOfflineBackupJson round-trips exported snapshot and rejects invalid JSON`() {
+        val profile = UserProfile(
+            id = "offline",
+            userId = "offline",
+            displayName = "Matteo",
+            currentStreak = 5,
+            bestStreak = 9,
+            speedIndex = 710,
+            unlockedLevels = mapOf("tone-radar" to 2L)
+        )
+        val sessions = listOf(
+            TrainingSession(
+                id = "s10",
+                gameId = "tone-radar",
+                pillar = CognitivePillar.EMPATHY.name,
+                level = 1,
+                score = 880,
+                accuracyPercent = 100,
+                avgReactionMs = 4200,
+                durationSec = 35,
+                dateKey = "2026-12-22"
+            )
+        )
+        val dailyStats = listOf(
+            DailyStat(id = "2026-12-22", dateKey = "2026-12-22", sessionsCount = 1, totalScore = 880, empathyCompleted = true, avgAccuracy = 100)
+        )
+        val badges = listOf(
+            UserBadge(id = "b1", badgeId = "b1", titleIt = "Empatico", tier = "SILVER", category = "EMPATHY", milestoneValue = 1)
+        )
+        val exported = AllenaMenteViewModel.buildOfflineExportJson(profile, sessions, dailyStats, badges)
+        val parsed = com.example.data.local.LocalProgressStore.parseOfflineBackupJson(exported)
+
+        assertEquals("Matteo", parsed?.profile?.displayName)
+        assertEquals(5, parsed?.profile?.currentStreak)
+        assertEquals(2L, parsed?.profile?.unlockedLevels?.get("tone-radar"))
+        assertEquals(1, parsed?.sessions?.size)
+        assertEquals(1, parsed?.dailyStats?.size)
+        assertEquals(1, parsed?.badges?.size)
+
+        assertNull(com.example.data.local.LocalProgressStore.parseOfflineBackupJson("not json"))
+        assertNull(com.example.data.local.LocalProgressStore.parseOfflineBackupJson("""{"app":"OtherApp"}"""))
+    }
 }

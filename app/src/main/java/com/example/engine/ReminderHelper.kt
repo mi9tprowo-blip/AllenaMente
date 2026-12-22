@@ -107,7 +107,7 @@ object ReminderHelper {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Promemoria AllenaMente",
+                context.getString(R.string.reminder_channel_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Promemoria quotidiano per il circuito cognitivo di 3 minuti."
@@ -115,7 +115,7 @@ object ReminderHelper {
             }
             val weeklyChannel = NotificationChannel(
                 WEEKLY_CHANNEL_ID,
-                "Riepilogo settimanale",
+                context.getString(R.string.reminder_weekly_channel_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Storia della settimana ogni domenica sera."

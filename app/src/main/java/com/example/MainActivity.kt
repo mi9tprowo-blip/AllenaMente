@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
         HapticsHelper.init(applicationContext)
         FavoritesStore.load(applicationContext)
         WeeklyGoalStore.load(applicationContext)
+        com.example.engine.TrainingPreferencesStore.load(applicationContext)
 
         handleLaunchIntent(intent)
         enableEdgeToEdge()
@@ -718,6 +719,12 @@ private fun AuthenticatedAllenaMenteShell(
                                 // crashed with TransactionTooLargeException.
                                 runCatching { GdprExportSharer.share(context, json) }
                                     .onFailure { viewModel.showMessage("Impossibile preparare il file di esportazione.") }
+                            }
+                        },
+                        onImportOfflineJson = { rawJson ->
+                            val imported = viewModel.importOfflineBackupJson(rawJson)
+                            if (imported < 0) {
+                                viewModel.showMessage(context.getString(R.string.offline_import_error))
                             }
                         },
                         onConfirmFullReset = {
