@@ -93,4 +93,6 @@
     <string name="widget_spark_default_title">Quick spark · 60 s</string>
     <string name="widget_spark_default_subtitle">Train your mind in under a minute.</string>
     <string name="widget_spark_cta">Start spark →</string>
+    <string name="tone_radar_title">Tone Radar</string>
+    <string name="tone_radar_prompt">What tone and need lie behind the message?</string>
 </resources>

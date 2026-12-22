@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.TipsAndUpdates
@@ -150,7 +151,27 @@ fun QuickMathBoard(
                         .height(54.dp)
                         .testTag("quick_math_option_$optIdx")
                 ) {
-                    Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (revealed && isCorrect) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Risposta corretta",
+                                tint = pillars.success,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else if (revealed && isSelected) {
+                            Icon(
+                                Icons.Rounded.Cancel,
+                                contentDescription = "Risposta errata",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -318,7 +339,27 @@ fun VerbalCompassBoard(
                         .height(54.dp)
                         .testTag("verbal_option_$optIdx")
                 ) {
-                    Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (revealed && isCorrect) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Risposta corretta",
+                                tint = pillars.success,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else if (revealed && isSelected) {
+                            Icon(
+                                Icons.Rounded.Cancel,
+                                contentDescription = "Risposta errata",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

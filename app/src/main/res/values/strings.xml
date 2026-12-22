@@ -93,4 +93,6 @@
     <string name="widget_spark_default_title">Sfida lampo · 60 s</string>
     <string name="widget_spark_default_subtitle">Allena la mente in meno di un minuto.</string>
     <string name="widget_spark_cta">Avvia lampo →</string>
+    <string name="tone_radar_title">Radar del Tono</string>
+    <string name="tone_radar_prompt">Quale tono e bisogno c\'è dietro il messaggio?</string>
 </resources>

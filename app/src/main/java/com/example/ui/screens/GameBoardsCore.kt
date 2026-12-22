@@ -15,9 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -56,7 +61,7 @@ import com.example.ui.theme.LocalPillarColors
 import kotlinx.coroutines.delay
 
 /**
- * Dispatcher routing every one of the 17 curated human-first games to its playable Compose board.
+ * Dispatcher routing every one of the 18 curated human-first games to its playable Compose board.
  */
 @Composable
 fun GameBoardDispatcher(
@@ -72,6 +77,7 @@ fun GameBoardDispatcher(
         "neural-circuit" -> NeuralCircuitBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "perspective-compass" -> PerspectiveCompassBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "social-empathy-lab" -> SocialEmpathyBoard(level, seed, soundEnabled, nightCalm, onCompleted)
+        "tone-radar" -> ToneRadarBoard(level, seed, soundEnabled, nightCalm, onCompleted)
         "quick-math" -> QuickMathBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
         "verbal-compass" -> VerbalCompassBoard(level, seed, soundEnabled, nightCalm, onCompleted = onCompleted)
         "raven-matrix" -> RavenMatrixBoard(level, seed, soundEnabled, nightCalm, onCompleted)
@@ -115,6 +121,26 @@ internal fun ExplanationFeedbackCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Surface(shape = CircleShape, color = accent) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                        contentDescription = if (isCorrect) "Corretto" else "Errato",
+                        tint = com.example.ui.components.onAccent(accent),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isCorrect) "✓ Corretto" else "✗ Da rivedere",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = com.example.ui.components.onAccent(accent),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,

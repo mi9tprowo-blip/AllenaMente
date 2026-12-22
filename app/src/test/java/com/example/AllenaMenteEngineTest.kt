@@ -336,7 +336,7 @@ class AllenaMenteEngineTest {
 
     @Test
     fun `PracticalGamesEngine generates deterministic Calcolo Lampo and expanded 42-item Bussola Lessicale rounds`() {
-        assertEquals(17, GAMES_CATALOG.size)
+        assertEquals(18, GAMES_CATALOG.size)
         val removedIds = setOf("kinetic-mirror", "rhythm-mirror", "emotional-resonance", "mind-eyes")
         assertTrue(GAMES_CATALOG.none { it.id in removedIds })
         assertTrue(GAMES_CATALOG.any { it.id == "quick-math" })

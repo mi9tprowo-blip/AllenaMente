@@ -206,6 +206,15 @@ val GAMES_CATALOG: List<GameDefinition> = listOf(
         supportsZenMode = true
     ),
     GameDefinition(
+        id = "tone-radar",
+        titleIt = "Radar del Tono",
+        pillar = CognitivePillar.EMPATHY,
+        shortDescIt = "Decodifica emozione e bisogno nascosto dietro un messaggio",
+        microTutorialIt = "Leggi un breve messaggio quotidiano e riconosci il tono emotivo o il bisogno reale dietro le parole, con spiegazione guidata.",
+        neuroTag = "Teoria della Mente • Sottotesto & TPJ",
+        supportsZenMode = true
+    ),
+    GameDefinition(
         id = "quick-math",
         titleIt = "Calcolo Lampo",
         pillar = CognitivePillar.LOGIC,

@@ -191,6 +191,10 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
   - **Pulizia version catalog (`B5`, `gradle/libs.versions.toml`)**: rimosse voci inutilizzate (`room`, `retrofit`, `converter-moshi`, `moshi`, `play-services-location`).
   - **Riallineamento voci già chiuse nel codice**: spuntate esplicitamente **`C15`** (nessun `activeGame!!` / `snackbarMsg!!`), **`C20`** (`onSelectProgram` avvisa esplicitamente quando attiva la modalità senza timer) e **`U7`** (consolidato in `BentoTokens.kt`).
   - **Skill locali**: aggiunte le 6 skill essenziali in `.agents/skills/`.
+- **Batch Empatia + Accessibilità (`A2`/`F7`, `U18`/`F8`) + Shortcut Icons**:
+  - **3° gioco di Empatia (`A2`/`F7`)**: aggiunto **`tone-radar` (*Radar del Tono*)** (`ToneRadarEngine.kt`, `ToneRadarBoard.kt`, test in `ToneRadarEngineTest.kt`) — 16 micro-scenari di decodifica sottotesto/bisogno con shuffle deterministico, `ScoreNormalizer`, `WeeklyTournamentEngine` e `GAMES_CATALOG` portato a **18 giochi** (3 Empatia).
+  - **Accessibilità daltonici / alto contrasto (`U18`/`F8`)**: badge **✓ / ✗** con icone `CheckCircle`/`Cancel`, testi brevi e `contentDescription` TalkBack aggiunti a `ExplanationFeedbackCard` (condivisa tra *Matrici*, *Sequenze*, *Piegamento 3D*, *Bussola Empatica*), `SocialEmpathyBoard`, `ToneRadarBoard`, *Calcolo Lampo* e *Bussola Lessicale*.
+  - **Icone dedicate App Shortcuts**: create `ic_shortcut_daily.xml`, `ic_shortcut_spark.xml` e `ic_shortcut_tournament.xml` e collegate in `shortcuts.xml`.
 
 ### Verifica
 - Test unitari JUnit + Robolectric (`./gradlew :app:testDebugUnitTest`) e build debug (`./gradlew :app:assembleDebug`) eseguiti e verdi in CI (GitHub Actions `AllenaMente-Debug-APK`).
@@ -198,8 +202,5 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
 
 ### Ancora aperto / Miglioramenti futuri
 - **Verifiche con credenziali reali**: test end-to-end su dispositivo fisico di Google Sign-In, sync Firestore, Coach AI e App Check Play Integrity (richiedono il vero `google-services.json` non tracciato in git).
-- **Bilanciamento pilastro Empatia (`A2`, `F7`)**: aggiungere 1–2 nuovi esercizi di Empatia per pareggiare la varietà degli altri pilastri.
-- **Accessibilità avanzata (`U18`, `F8`)**: modalità dedicata daltonici/alto contrasto con indicatori iconografici ✓/✗ uniformi su tutte le 17 board di gioco.
 - **Backup/ripristino locale (`F12`)**: import JSON in modalità offline (attualmente è presente l'export JSON).
 - **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose, da `ReminderHelper.kt` e da `WeeklyStoryEngine.kt` in `strings.xml`.
-- **Polish secondario**: aggiungere 3 icone adattive dedicate per le scorciatoie in `shortcuts.xml`.

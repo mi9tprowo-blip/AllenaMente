@@ -31,7 +31,8 @@ object ScoreNormalizer {
         "trail-making" to ScoreRange(100, 1000),
         // Empathy
         "perspective-compass" to ScoreRange(100, 1100),
-        "social-empathy-lab" to ScoreRange(200, 1200)
+        "social-empathy-lab" to ScoreRange(200, 1200),
+        "tone-radar" to ScoreRange(0, 1000)
     )
 
     private val defaultRange = ScoreRange(0, 1000)

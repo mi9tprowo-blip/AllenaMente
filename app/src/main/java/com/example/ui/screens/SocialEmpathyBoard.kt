@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -202,6 +203,13 @@ fun SocialEmpathyBoard(
                                     Icons.Rounded.CheckCircle,
                                     contentDescription = "Risposta più efficace",
                                     tint = pillars.success,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else if (answered && isSelected) {
+                                Icon(
+                                    Icons.Rounded.Cancel,
+                                    contentDescription = "Scelta meno efficace",
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

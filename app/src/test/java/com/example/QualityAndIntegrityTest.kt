@@ -103,8 +103,8 @@ class QualityAndIntegrityTest {
     }
 
     @Test
-    fun `catalog contains 17 unique games with end-user-friendly descriptions`() {
-        assertEquals(17, GAMES_CATALOG.size)
+    fun `catalog contains 18 unique games with end-user-friendly descriptions`() {
+        assertEquals(18, GAMES_CATALOG.size)
         assertEquals(GAMES_CATALOG.size, GAMES_CATALOG.map { it.id }.toSet().size)
 
         GAMES_CATALOG.forEach { game ->

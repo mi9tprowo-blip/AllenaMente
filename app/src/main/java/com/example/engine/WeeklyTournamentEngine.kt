@@ -42,6 +42,7 @@ object WeeklyTournamentEngine {
         "light-matrix",
         "perspective-compass",
         "social-empathy-lab",
+        "tone-radar",
         "abstract-sequences",
         "trail-making",
         "digit-span"
