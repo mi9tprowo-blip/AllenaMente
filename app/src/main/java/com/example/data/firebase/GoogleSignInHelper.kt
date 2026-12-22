@@ -152,12 +152,12 @@ class GoogleSignInHelper(
     suspend fun signInInteractive(hostContext: Context = context): GoogleSignInResult {
         if (!isFirebaseReady) {
             return GoogleSignInResult.Misconfigured(
-                "Configurazione Firebase assente in questa build. Usa la Modalità provvisoria (PIN 0000)."
+                "Configurazione Firebase assente in questa build. Puoi continuare senza account in modalità offline."
             )
         }
         val webClientId = resolveWebClientId()
             ?: return GoogleSignInResult.Misconfigured(
-                "Client ID Google mancante (google-services.json). Usa la Modalità provvisoria (PIN 0000)."
+                "Client ID Google mancante (google-services.json). Puoi continuare senza account in modalità offline."
             )
 
         val activityContext = hostContext as? Activity ?: hostContext

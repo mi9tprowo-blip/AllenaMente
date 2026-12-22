@@ -183,6 +183,14 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
   - **Worker settimanale cloud-ready (`ReminderHelper.kt`)**: canale di notifica dedicato `WEEKLY_CHANNEL_ID`, snapshot leggero sincronizzato da `MainActivity` (funziona anche per utenti Google Cloud), skip silenzioso se `sessionsThisWeek == 0`, `withContext(Dispatchers.IO)` in `WeeklyStoryWorker`, singola chiamata `dateKey()` e `ExistingPeriodicWorkPolicy.KEEP` per non resettare la domenica quando si cambia l'ora del promemoria giornaliero.
   - **Tema & Compose (`GlobalThemeManager.kt`, `Theme.kt`, `ProfileScreen.kt`)**: disattivazione atomica di `useDynamicColor` dentro `setAppTheme`, `styleTokens` memoizzato con `remember`, aggiornamento `reduceMotion` su `ON_RESUME`, `AnimatedVisibility` sul `Check` del tema selezionato e semantica `Role.Switch` + `stateDescription` su `ToggleRow`.
   - **Widget a11y, preview & i18n**: `importantForAccessibility="no"` sui simboli `●`/`○` e sulla `ProgressBar`, CTA con `minHeight="40dp"`, `android:previewLayout`, contrasto dark `system_neutral2_600` per `widget_dot_idle` e stringhe del widget localizzate in IT/EN.
+- **Batch Expressive Bento (`0751fdd` → `758c2bd`)**:
+  - Nuovo logo vettoriale a 4 pilastri (adaptive + monochrome Android 13+), bottom bar flottante a pillola, `BentoTokens.kt` e `DESIGN.md` estesi a *Oggi*, *Allenati*, *Progressi*, *Profilo*, *Risultati* e dialoghi (`U7` risolto).
+- **Batch pulizia pre-release**:
+  - **Residuo `S1` (`GoogleSignInHelper.kt`)**: rimosse le ultime due stringhe di errore che citavano `PIN 0000`, sostituite con testo coerente alla modalità offline.
+  - **Deprecazione Compose (`TrainScreen.kt`)**: migrato `rememberModalBottomSheetState` a `rememberBottomSheetState(initialValue = SheetValue.Hidden, ...)`.
+  - **Pulizia version catalog (`B5`, `gradle/libs.versions.toml`)**: rimosse voci inutilizzate (`room`, `retrofit`, `converter-moshi`, `moshi`, `play-services-location`).
+  - **Riallineamento voci già chiuse nel codice**: spuntate esplicitamente **`C15`** (nessun `activeGame!!` / `snackbarMsg!!`), **`C20`** (`onSelectProgram` avvisa esplicitamente quando attiva la modalità senza timer) e **`U7`** (consolidato in `BentoTokens.kt`).
+  - **Skill locali**: aggiunte le 6 skill essenziali in `.agents/skills/`.
 
 ### Verifica
 - Test unitari JUnit + Robolectric (`./gradlew :app:testDebugUnitTest`) e build debug (`./gradlew :app:assembleDebug`) eseguiti e verdi in CI (GitHub Actions `AllenaMente-Debug-APK`).
@@ -194,4 +202,4 @@ Tutte le correzioni precedenti sono state committate e pushate su `origin/main` 
 - **Accessibilità avanzata (`U18`, `F8`)**: modalità dedicata daltonici/alto contrasto con indicatori iconografici ✓/✗ uniformi su tutte le 17 board di gioco.
 - **Backup/ripristino locale (`F12`)**: import JSON in modalità offline (attualmente è presente l'export JSON).
 - **Localizzazione completa (`U22`, `F10`)**: completare l'estrazione delle stringhe residue dai file Compose, da `ReminderHelper.kt` e da `WeeklyStoryEngine.kt` in `strings.xml`.
-- **Polish secondario**: sostituire `rememberModalBottomSheetState` deprecato in `TrainScreen.kt` e aggiungere 3 icone adattive dedicate per le scorciatoie in `shortcuts.xml`.
+- **Polish secondario**: aggiungere 3 icone adattive dedicate per le scorciatoie in `shortcuts.xml`.
