@@ -293,9 +293,14 @@ fun ListIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary)
 /** Compact number + label tile (results summary, game detail stats). */
 @Composable
 fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent: Color = MaterialTheme.colorScheme.primary) {
+    val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = accent.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(com.example.ui.theme.BentoTokens.StatCornerRadius),
+        color = com.example.ui.theme.BentoTokens.tileFill(accent, isDark),
+        border = androidx.compose.foundation.BorderStroke(
+            com.example.ui.theme.BentoTokens.TileBorderWidth,
+            com.example.ui.theme.BentoTokens.tileBorder(accent, active = false)
+        ),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -352,17 +357,22 @@ fun SubScreenScaffold(
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = com.example.ui.theme.BentoTokens.SubScreenBottomSafePadding
+                ),
+                verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing),
                 content = content
             )
         }
     }
 }
 
-/** Bottom breathing room so the last item never sits under the navigation bar. */
+/** Bottom breathing room so the last item never sits under the floating navigation bar. */
 fun LazyListScope.bottomSpacer() {
-    item { Spacer(Modifier.height(24.dp)) }
+    item { Spacer(Modifier.height(com.example.ui.theme.BentoTokens.BottomBarSafePadding)) }
 }
 
 /**
@@ -403,8 +413,13 @@ fun MainTabScaffold(
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = com.example.ui.theme.BentoTokens.BottomBarSafePadding
+                ),
+                verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing),
                 content = content
             )
         }

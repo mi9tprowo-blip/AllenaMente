@@ -236,20 +236,20 @@ private fun PillarBentoTile(
 ) {
     val accent = com.example.ui.components.pillarColor(pillar)
     val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
-    val tileBg = if (isDark) accent.copy(alpha = 0.20f) else accent.copy(alpha = 0.14f)
-    val tileBorder = if (completed) accent.copy(alpha = 0.55f) else accent.copy(alpha = 0.24f)
+    val tileBg = com.example.ui.theme.BentoTokens.tileFill(accent, isDark)
+    val tileBorder = com.example.ui.theme.BentoTokens.tileBorder(accent, active = completed)
     val interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val reduceMotion = com.example.ui.theme.LocalReduceMotion.current
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
+        targetValue = if (pressed && !reduceMotion) com.example.ui.theme.BentoTokens.TilePressScale else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "bento_scale_${pillar.name}"
     )
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.TileCornerRadius),
         color = tileBg,
-        border = androidx.compose.foundation.BorderStroke(1.2.dp, tileBorder),
+        border = androidx.compose.foundation.BorderStroke(com.example.ui.theme.BentoTokens.TileBorderWidth, tileBorder),
         modifier = modifier
             .height(118.dp)
             .graphicsLayer {

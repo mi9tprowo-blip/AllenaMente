@@ -1,7 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -183,48 +188,71 @@ fun TrainScreen(
 
         if (browsing) {
             item(key = "modes") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                val pillars = com.example.ui.theme.LocalPillarColors.current
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing)
                 ) {
-                    item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing)
+                    ) {
                         ModeCard(
                             icon = Icons.Rounded.CalendarMonth,
                             accent = MaterialTheme.colorScheme.primary,
                             title = "Percorso",
-                            subtitle = if (programProgress.isFinished) "Completato" else "Giorno ${programProgress.currentDayNumber} di 14",
+                            subtitle = if (programProgress.isFinished) "Completato" else "Giorno ${programProgress.currentDayNumber}/14",
+                            badge = if (programProgress.isFinished) "Fatto" else "14 gg",
+                            watermark = androidx.compose.material3.MaterialShapes.Cookie4Sided,
                             onClick = { showPrograms = true },
-                            modifier = Modifier.testTag("guided_program_card")
+                            modifier = Modifier.weight(1f).testTag("guided_program_card")
                         )
-                    }
-                    item {
                         ModeCard(
                             icon = Icons.Rounded.EmojiEvents,
-                            accent = MaterialTheme.colorScheme.tertiary,
+                            accent = pillars.logic,
                             title = "Torneo",
-                            subtitle = "Ogni settimana",
+                            subtitle = "Sfida settimanale",
+                            badge = "Live",
+                            watermark = androidx.compose.material3.MaterialShapes.SoftBurst,
                             onClick = onOpenWeeklyTournament,
-                            modifier = Modifier.testTag("catalog_weekly_tournament_card")
+                            modifier = Modifier.weight(1f).testTag("catalog_weekly_tournament_card")
                         )
                     }
-                    item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing)
+                    ) {
                         ModeCard(
                             icon = Icons.Rounded.Bolt,
-                            accent = MaterialTheme.colorScheme.secondary,
+                            accent = pillars.reflex,
                             title = "Sfida lampo",
-                            subtitle = "Un gioco, 60 secondi",
-                            onClick = onLaunchMicroSpark
+                            subtitle = "Un gioco rapido",
+                            badge = "60 s",
+                            watermark = androidx.compose.material3.MaterialShapes.Sunny,
+                            onClick = onLaunchMicroSpark,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    if (favoriteGameIds.isNotEmpty()) {
-                        item {
+                        if (favoriteGameIds.isNotEmpty()) {
                             ModeCard(
                                 icon = Icons.Rounded.Star,
-                                accent = MaterialTheme.colorScheme.primary,
-                                title = "I tuoi preferiti",
+                                accent = pillars.empathy,
+                                title = "Preferiti",
                                 subtitle = "${favoriteGameIds.size} giochi in fila",
+                                badge = "Pronto",
+                                watermark = androidx.compose.material3.MaterialShapes.Heart,
                                 onClick = { onLaunchFavoriteCircuit(favoriteGameIds) },
-                                modifier = Modifier.testTag("favorites_routine_banner")
+                                modifier = Modifier.weight(1f).testTag("favorites_routine_banner")
+                            )
+                        } else {
+                            ModeCard(
+                                icon = Icons.Rounded.StarBorder,
+                                accent = pillars.memory,
+                                title = "Preferiti",
+                                subtitle = "Tocca ★ sui giochi",
+                                badge = "0",
+                                watermark = androidx.compose.material3.MaterialShapes.Clover4Leaf,
+                                onClick = { favoritesOnly = true },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -259,12 +287,19 @@ fun TrainScreen(
                             supporting = game.shortDescIt,
                             leading = { PillarShapeIcon(game.pillar) },
                             trailing = {
-                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        "Liv. ${profile.unlockedLevelFor(game.id)}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = pillarColor(game.pillar).copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            "Liv. ${profile.unlockedLevelFor(game.id)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = pillarColor(game.pillar),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                     if (game.id in favorites) {
                                         Icon(Icons.Rounded.Star, contentDescription = "Preferito", tint = pillarColor(game.pillar), modifier = Modifier.size(16.dp))
                                     }
@@ -312,28 +347,104 @@ private fun ModeCard(
     accent: Color,
     title: String,
     subtitle: String,
+    badge: String,
+    watermark: androidx.graphics.shapes.RoundedPolygon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.12f)),
-        modifier = modifier.width(156.dp)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = CircleShape, color = accent, modifier = Modifier.size(36.dp)) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.padding(8.dp))
+    val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = com.example.ui.theme.LocalReduceMotion.current
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) com.example.ui.theme.BentoTokens.TilePressScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "mode_bento_scale"
+    )
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.TileCornerRadius),
+        color = com.example.ui.theme.BentoTokens.tileFill(accent, isDark),
+        border = androidx.compose.foundation.BorderStroke(
+            com.example.ui.theme.BentoTokens.TileBorderWidth,
+            com.example.ui.theme.BentoTokens.tileBorder(accent, active = false)
+        ),
+        modifier = modifier
+            .height(122.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onClick
                 )
+        ) {
+            val shape = com.example.ui.components.rememberPolygonShape(watermark)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(84.dp)
+                    .graphicsLayer {
+                        translationX = 18.dp.toPx()
+                        translationY = (-16).dp.toPx()
+                    }
+                    .background(com.example.ui.theme.BentoTokens.watermarkFill(accent, isDark), shape = shape)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(shape = CircleShape, color = accent, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = com.example.ui.components.onAccent(accent),
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (isDark) 0.55f else 0.85f)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
