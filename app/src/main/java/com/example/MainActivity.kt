@@ -793,6 +793,16 @@ private fun AuthenticatedAllenaMenteShell(
                                 source = GameLaunchSource.REPLAY
                             )
                         },
+                        onNextLevel = { nextLevel ->
+                            viewModel.launchGame(
+                                gameId = currentGame.gameId,
+                                level = nextLevel,
+                                zenMode = currentGame.zenMode,
+                                customSeed = currentGame.seed + 137,
+                                isMicroSpark = currentGame.isMicroSpark,
+                                source = GameLaunchSource.REPLAY
+                            )
+                        },
                         onExit = { viewModel.exitActiveGame() }
                     )
                 }

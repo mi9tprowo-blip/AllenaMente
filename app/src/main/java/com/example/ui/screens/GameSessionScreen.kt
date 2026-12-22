@@ -124,6 +124,7 @@ fun GameSessionScreen(
     onAdvanceCircuit: () -> Unit,
     onStartOfficialAfterPractice: () -> Unit = {},
     onReplayWithSeed: (newSeed: Int) -> Unit,
+    onNextLevel: (nextLevel: Int) -> Unit = {},
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -740,7 +741,10 @@ fun GameSessionScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AnimatedResultStatPill("Punteggio", res.score, " pt", Modifier.weight(1f))
                                     AnimatedResultStatPill("Precisione", res.accuracyPercent, "%", Modifier.weight(1f))
-                                    AnimatedResultStatPill("Reazione", res.avgReactionMs, " ms", Modifier.weight(1f))
+                                    ReactionTimeStatPill(
+                                        reactionMs = res.avgReactionMs,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
 
                                 if (newlyUnlockedBadges.isNotEmpty() && !launch.isPracticeMode) {
@@ -790,8 +794,9 @@ fun GameSessionScreen(
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     fontWeight = FontWeight.Bold
                                                 )
+                                                val openSec = String.format(java.util.Locale.ITALIAN, "%.1f s", res.avgReactionMs / 1000f)
                                                 Text(
-                                                    text = "Il tuo punteggio è ${res.score} pt (${res.accuracyPercent}% · ${res.avgReactionMs} ms). Condividilo per far vedere chi ha vinto.",
+                                                    text = "Il tuo punteggio è ${res.score} pt (${res.accuracyPercent}% · $openSec). Condividilo per far vedere chi ha vinto.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                                 )
@@ -819,8 +824,10 @@ fun GameSessionScreen(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                                 )
+                                                val deltaSec = deltaMs / 1000f
+                                                val deltaFormatted = String.format(java.util.Locale.ITALIAN, "%.1f", kotlin.math.abs(deltaSec))
                                                 Text(
-                                                    text = "Reazione: ${if (deltaMs <= 0) "${deltaMs} ms (più veloce)" else "+${deltaMs} ms"}",
+                                                    text = "Reazione: ${if (deltaMs <= 0) "-$deltaFormatted s (più veloce)" else "+$deltaFormatted s"}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     fontWeight = FontWeight.SemiBold
@@ -860,6 +867,27 @@ fun GameSessionScreen(
                                                 "$nextLabel (${launch.dailyCircuitStage + 2}/${launch.dailyCircuitTotalStages})",
                                                 style = MaterialTheme.typography.titleMedium
                                             )
+                                        }
+                                    } else if (res.unlockedNextLevel && !isCompetitiveMatch) {
+                                        Button(
+                                            onClick = { onNextLevel(res.level + 1) },
+                                            shapes = ButtonDefaults.shapes(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(ButtonDefaults.MediumContainerHeight)
+                                                .testTag("go_next_level_button")
+                                        ) {
+                                            Text(
+                                                "Vai al livello ${res.level + 1} →",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = onExit,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Torna a Oggi")
                                         }
                                     } else {
                                         Button(
@@ -956,6 +984,50 @@ private fun AnimatedResultStatPill(
                 fontWeight = FontWeight.Bold
             )
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ReactionTimeStatPill(
+    reactionMs: Int,
+    modifier: Modifier = Modifier
+) {
+    val pillars = LocalPillarColors.current
+    val isDark = LocalStyleTokens.current.isDark
+    val accent = when {
+        reactionMs <= 1000 -> pillars.success
+        reactionMs <= 2200 -> pillars.memory
+        else -> pillars.warning
+    }
+    val formatted = remember(reactionMs) {
+        String.format(java.util.Locale.ITALIAN, "%.1f s", reactionMs.coerceAtLeast(0) / 1000f)
+    }
+    Surface(
+        shape = RoundedCornerShape(com.example.ui.theme.BentoTokens.StatCornerRadius),
+        color = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+        border = BorderStroke(
+            com.example.ui.theme.BentoTokens.TileBorderWidth,
+            accent.copy(alpha = 0.45f)
+        ),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.titleMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = "Reazione",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
