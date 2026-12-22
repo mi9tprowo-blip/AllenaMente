@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -531,8 +532,12 @@ fun GameSessionScreen(
                         }
                     } else if (isPaused) {
                         Card(
-                            shape = MaterialTheme.shapes.extraLarge,
+                            shape = RoundedCornerShape(com.example.ui.theme.BentoTokens.HeroCornerRadius),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            border = BorderStroke(
+                                com.example.ui.theme.BentoTokens.TileBorderWidth,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 36.dp)
@@ -656,9 +661,12 @@ fun GameSessionScreen(
                         }
 
                         Card(
-                            shape = MaterialTheme.shapes.extraLarge,
+                            shape = RoundedCornerShape(com.example.ui.theme.BentoTokens.HeroCornerRadius),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = if (isNewPersonalBest) BorderStroke(1.5.dp, pillars.logic) else null,
+                            border = BorderStroke(
+                                if (isNewPersonalBest) 1.5.dp else com.example.ui.theme.BentoTokens.TileBorderWidth,
+                                if (isNewPersonalBest) pillars.logic else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("session_result_card")
@@ -928,8 +936,12 @@ private fun AnimatedResultStatPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(com.example.ui.theme.BentoTokens.StatCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(
+            com.example.ui.theme.BentoTokens.TileBorderWidth,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
         modifier = modifier
     ) {
         Column(

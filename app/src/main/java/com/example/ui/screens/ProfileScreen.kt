@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -355,9 +356,14 @@ fun ProfileScreen(
 
 @Composable
 private fun AccountCard(profile: UserProfile, userEmail: String?, isCloudSynced: Boolean, onSignOut: () -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    val isDark = com.example.ui.theme.LocalStyleTokens.current.isDark
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.HeroCornerRadius),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = androidx.compose.foundation.BorderStroke(
+            com.example.ui.theme.BentoTokens.TileBorderWidth,
+            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.35f else 0.25f)
+        ),
         modifier = Modifier.fillMaxWidth().testTag("profile_summary_card")
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -371,12 +377,37 @@ private fun AccountCard(profile: UserProfile, userEmail: String?, isCloudSynced:
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(profile.displayName, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            profile.displayName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (isDark) 0.55f else 0.85f)
+                        ) {
+                            Text(
+                                text = if (isCloudSynced) "Cloud" else "Offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = if (isCloudSynced) userEmail ?: "Account Google" else "Progressi salvati solo su questo telefono",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                     )
                 }
             }
@@ -389,7 +420,11 @@ private fun AccountCard(profile: UserProfile, userEmail: String?, isCloudSynced:
             } else {
                 // Offline mode used to show a permanent banner on every tab; the way back to Google
                 // sign-in now lives here.
-                Button(onClick = onSignOut, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("provisional_mode_exit_button")) {
+                Button(
+                    onClick = onSignOut,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth().testTag("provisional_mode_exit_button")
+                ) {
                     Text("Accedi con Google per salvare nel cloud")
                 }
             }
@@ -456,7 +491,10 @@ private fun ReminderSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(com.example.ui.theme.BentoTokens.GridSpacing),
+        modifier = Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+    ) {
         ListGroup {
             ToggleRow(
                 0, 1, Icons.Rounded.NotificationsActive, "Promemoria giornaliero",
@@ -478,7 +516,15 @@ private fun ReminderSection(
             )
         }
         if (permissionDenied) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.testTag("reminder_permission_denied_banner")) {
+            Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.TileCornerRadius),
+                color = MaterialTheme.colorScheme.errorContainer,
+                border = androidx.compose.foundation.BorderStroke(
+                    com.example.ui.theme.BentoTokens.TileBorderWidth,
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("reminder_permission_denied_banner")
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Le notifiche sono bloccate per AllenaMente.", color = MaterialTheme.colorScheme.onErrorContainer)
                     TextButton(onClick = { ReminderHelper.openSystemNotificationSettings(context) }, modifier = Modifier.testTag("open_notification_settings_button")) {
@@ -514,6 +560,7 @@ private fun ReminderSection(
         val state = rememberTimePickerState(profile.reminderHour.coerceIn(0, 23), profile.reminderMinute.coerceIn(0, 59), is24Hour = true)
         AlertDialog(
             onDismissRequest = { showPicker = false },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.HeroCornerRadius),
             modifier = Modifier.testTag("reminder_custom_time_dialog"),
             title = { Text("Orario del promemoria") },
             text = { TimePicker(state = state) },
@@ -522,7 +569,7 @@ private fun ReminderSection(
                     showPicker = false
                     onSelectReminderTime(state.hour, state.minute)
                     ReminderHelper.scheduleDailyReminder(context, state.hour, state.minute)
-                }, modifier = Modifier.testTag("reminder_custom_time_confirm")) { Text("Salva") }
+                }, shapes = ButtonDefaults.shapes(), modifier = Modifier.testTag("reminder_custom_time_confirm")) { Text("Salva") }
             },
             dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Annulla") } }
         )
@@ -544,6 +591,7 @@ private fun DeleteAccountRow(onConfirmFullReset: () -> Unit) {
     if (step > 0) {
         AlertDialog(
             onDismissRequest = { step = 0 },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(com.example.ui.theme.BentoTokens.HeroCornerRadius),
             icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(if (step == 1) "Eliminare tutti i dati?" else "Confermi l'eliminazione?") },
             text = {
@@ -558,6 +606,7 @@ private fun DeleteAccountRow(onConfirmFullReset: () -> Unit) {
                 } else {
                     Button(
                         onClick = { step = 0; onConfirmFullReset() },
+                        shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                     ) { Text("Elimina tutto") }
                 }
